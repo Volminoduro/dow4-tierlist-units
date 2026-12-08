@@ -1,5 +1,9 @@
 # TODO
 
+Périmètre actuel : la **tier list** seulement (usage, coût, rentabilité des unités).
+
 - [ ] Choisir la source des données d'unités DoW4.
-- [ ] Définir le modèle de duel (voir `CLAUDE.md`, « À trancher »).
-- [ ] Squelette du site (tier list d'abord), sur le modèle de tww3-tierlist-units.
+- [ ] Lister les types d'armure / catégories d'unités du jeu et les typologies d'usage.
+- [ ] Modéliser le coût réel (production + renforcement + équipements).
+- [ ] Choisir la méthode de rentabilité.
+- [ ] Squelette de la page (tier list).
