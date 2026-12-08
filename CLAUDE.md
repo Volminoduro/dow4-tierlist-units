@@ -16,12 +16,13 @@ même idée globale, adaptée au jeu. Notes prises avant tout développement ; �
 ### Décisions du propriétaire pour DoW4
 - **Le modèle est celui de Dawn of War IV**, pas une copie du simulateur TWW3 : les règles propres au jeu priment (renforcement, équipements/armes d'escouade, armure, couvert, capacités, ressources).
 - **Pour l'instant : uniquement la tier list.** Pas de combat d'armées, de compositions ni de profil de campagne.
+- **La tier list se déduit de duels** (unité contre unité) selon les règles DoW4, dans deux modes comme sur TWW3 : **à coût égal** (mêmes ressources de chaque côté) et **sans coût égal** (même valeur de **population** de chaque côté). Il faut donc un simulateur de duel propre à DoW4, partagé navigateur / Node.
 - Objectif de la tier list : pour chaque unité, savoir (1) **à quoi elle sert** (typologie d'usage), (2) **combien elle coûte** (production, renforcement, équipements), (3) **si elle est rentable** (efficacité par coût).
 - Les catégories du jeu diffèrent de TWW3 : **types d'armure** (infanterie, véhicule, etc.), types de dégâts, infanterie / véhicule / monstre... à reprendre telles que le jeu les définit.
 
 ### Encore à trancher
-- Source des données d'unités (fichiers du jeu extractibles ? sinon wiki / saisie manuelle).
-- Méthode de mesure de la rentabilité (duels simulés selon les règles DoW4, ou indicateurs plus simples : DPS / PV par coût, renforcement inclus).
+- Source des données d'unités : **le propriétaire peut fournir des fichiers du jeu** ; à défaut, wikis.
+- Détail du simulateur de duel DoW4 (renforcement en cours de combat, équipements, armure, couvert, capacités).
 - Liste des typologies d'usage (anti-infanterie, anti-véhicule, ligne de front, etc.) et factions / modes visés.
 
 ## Conventions (reprises de TWW3)
