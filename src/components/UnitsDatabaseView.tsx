@@ -23,8 +23,9 @@ interface UnitsDatabaseViewProps {
   lang: Lang;
   units: Dow4Unit[];
   summaries: Record<string, UnitDuelSummary>;
+  bestVariantByUnit: Record<string, string>;
   settings: SimSettings;
-  onSelectUnit: (id: string) => void;
+  onSelectVariant: (variantId: string) => void;
 }
 
 type DbSortKey = 'name' | 'req' | 'pow' | 'dom' | 'pop' | 'hp' | 'armour' | 'ranged' | 'melee' | 'range' | 'speed' | 'ehp' | 'reinforce';
@@ -33,8 +34,9 @@ export function UnitsDatabaseView({
   lang,
   units,
   summaries,
+  bestVariantByUnit,
   settings,
-  onSelectUnit,
+  onSelectVariant,
 }: UnitsDatabaseViewProps) {
   const [factionFilter, setFactionFilter] = useState<FactionId | 'all'>('all');
   const [armourFilter, setArmourFilter] = useState<ArmourType | 'all'>('all');
@@ -212,7 +214,8 @@ export function UnitsDatabaseView({
           <tbody className="divide-y divide-[#222732]">
             {sorted.map((u) => {
               const fm = FACTIONS[u.faction];
-              const sum = summaries[u.id];
+              const targetVariantId = settings.wargearMode === 'base' ? u.id : bestVariantByUnit[u.id] || u.id;
+              const sum = summaries[targetVariantId] || summaries[u.id];
               const ts = TIER_STYLE[sum?.tier || 'C'];
               const eqCost = computeBaseCost(u, settings);
               const ehp = computeEffectiveHp(u, settings);
@@ -220,7 +223,7 @@ export function UnitsDatabaseView({
               return (
                 <tr
                   key={u.id}
-                  onClick={() => onSelectUnit(u.id)}
+                  onClick={() => onSelectVariant(targetVariantId)}
                   className="cursor-pointer hover:bg-[#191F2B] transition-colors"
                 >
                   <td className="py-2 px-3 whitespace-nowrap">

@@ -2,6 +2,7 @@ import {
   MELEE_RANGE,
   computeEffectiveCost,
   computeEffectiveHp,
+  getEffectiveUnitProfile,
   isCommander,
   squadDpsVs,
 } from './dow4Sim';
@@ -18,6 +19,7 @@ import type {
   ArmyValidation,
   Dow4Unit,
   FactionId,
+  ResolvedTechMods,
   SimSettings,
 } from '../types/dow4';
 
@@ -183,15 +185,16 @@ export function computeArmyRoleBreakdown(
     totalCost += slotCost;
     armourCost[u.armourType] += slotCost;
 
-    if (u.rangedDps >= u.meleeDps && u.range >= 30) {
+    const eff = getEffectiveUnitProfile(u, settings, wgIdx);
+    if (eff.rangedDps >= eff.meleeDps && eff.range >= 30) {
       rangedCost += slotCost;
     } else {
       meleeCost += slotCost;
     }
 
     totalEhp += computeEffectiveHp(u, settings, wgIdx) * slot.count;
-    totalRangedDps += u.rangedDps * slot.count;
-    totalMeleeDps += u.meleeDps * slot.count;
+    totalRangedDps += eff.rangedDps * slot.count;
+    totalMeleeDps += eff.meleeDps * slot.count;
   }
 
   const normShare = (v: number) => (totalCost > 0 ? Math.round((v / totalCost) * 1000) / 1000 : 0);
@@ -237,6 +240,9 @@ interface SimFormation {
   eliminatedAt: number | null;
   hasShred: boolean;
   canCover: boolean;
+  effRange: number;
+  regenHpSec: number;
+  techMods: ResolvedTechMods;
 }
 
 function buildFormations(
@@ -251,16 +257,17 @@ function buildFormations(
     const u = unitById[slot.unitId];
     if (!u) continue;
     const wgIdx = slot.wargearIdx ?? -1;
-    const wg = wgIdx >= 0 && wgIdx < u.wargear.length ? u.wargear[wgIdx] : null;
-    const unitCost = computeEffectiveCost(u, settings, wg ? wgIdx : -1);
+    const validWgIdx = wgIdx >= 0 && wgIdx < u.wargear.length ? wgIdx : -1;
+    const eff = getEffectiveUnitProfile(u, settings, validWgIdx);
+    const unitCost = computeEffectiveCost(u, settings, validWgIdx);
     const aoc = settings.useFactionPassives && u.aoc > 0 ? u.aoc * 0.65 * slot.count : 0;
-    const baseHp = (u.hp + (wg ? wg.hpBonus : 0)) * slot.count + aoc;
-    const hpPerModel = (u.hp + (wg ? wg.hpBonus : 0)) / Math.max(1, u.models);
-    const isBackline = u.rangedDps > u.meleeDps * 1.15 && u.range >= 35;
+    const baseHp = eff.hp * slot.count + aoc;
+    const hpPerModel = eff.hp / Math.max(1, u.models);
+    const isBackline = eff.rangedDps > eff.meleeDps * 1.15 && eff.range >= 35;
 
     out.push({
       unit: u,
-      wargearIdx: wg ? wgIdx : -1,
+      wargearIdx: validWgIdx,
       count: slot.count,
       unitCost,
       slotCost: unitCost * slot.count,
@@ -276,6 +283,9 @@ function buildFormations(
       eliminatedAt: null,
       hasShred: u.weapons.some((w) => (w.armourShred || 0) > 0),
       canCover: settings.useCover && u.canCover,
+      effRange: eff.range,
+      regenHpSec: eff.regenHpSec,
+      techMods: eff.techMods,
     });
   }
   return out;
@@ -299,17 +309,19 @@ function pickTarget(attacker: SimFormation, enemies: SimFormation[]): SimFormati
     const effDps = squadDpsVs(
       attacker.unit,
       foe.unit,
-      Math.min(dist, Math.max(MELEE_RANGE, attacker.unit.range)),
+      Math.min(dist, Math.max(MELEE_RANGE, attacker.effRange)),
       false,
       inMelee,
       false,
       attacker.wargearIdx,
       foe.wargearIdx,
       aliveModels,
-      attacker.hasShred ? 1 : 0
+      attacker.hasShred ? 1 : 0,
+      attacker.techMods,
+      foe.techMods
     );
     // Favorise les cibles à portée sur lesquelles l'arme est efficace (ex. antichar -> véhicule)
-    const rangeFactor = dist <= Math.max(MELEE_RANGE, attacker.unit.range) ? 1.35 : 1 / (1 + dist / 40);
+    const rangeFactor = dist <= Math.max(MELEE_RANGE, attacker.effRange) ? 1.35 : 1 / (1 + dist / 40);
     const score = (effDps + 1) * rangeFactor;
     if (score > bestScore) {
       bestScore = score;
@@ -387,7 +399,7 @@ export function simulateArmyBattle(
         let moving = false;
 
         if (!inMelee) {
-          const desiredDist = atk.isBackline ? Math.max(MELEE_RANGE + 4, atk.unit.range * 0.88) : MELEE_RANGE;
+          const desiredDist = atk.isBackline ? Math.max(MELEE_RANGE + 4, atk.effRange * 0.88) : MELEE_RANGE;
           if (dist > desiredDist) {
             const speed = atk.isBackline ? atk.unit.speed : atk.unit.chargeSpeed;
             const step = Math.min(dist - MELEE_RANGE, speed * dt);
@@ -424,7 +436,9 @@ export function simulateArmyBattle(
           atk.wargearIdx,
           target.wargearIdx,
           aliveModelsDef,
-          atk.hasShred ? 1 : 0
+          atk.hasShred ? 1 : 0,
+          atk.techMods,
+          target.techMods
         );
         const dmg = dps * effectiveCount * dt;
         if (dmg > 0) {
@@ -454,21 +468,19 @@ export function simulateArmyBattle(
       }
     }
 
-    // Passifs de régénération (Réanimation Nécron + régénération passive)
-    if (settings.useFactionPassives) {
-      for (const f of [...aliveA, ...aliveB]) {
-        if (f.hp <= 0 || f.hp >= f.baseHp) continue;
-        if (f.unit.regenModelSec) {
-          f.regenTimer += dt;
-          if (f.regenTimer >= f.unit.regenModelSec) {
-            f.regenTimer -= f.unit.regenModelSec;
-            const heal = Math.min(f.baseHp - f.hp, f.hpPerModel * Math.max(1, Math.min(4, f.count)));
-            f.hp += heal;
-          }
+    // Passifs de régénération (Réanimation Nécron + régénération passive/tech)
+    for (const f of [...aliveA, ...aliveB]) {
+      if (f.hp <= 0 || f.hp >= f.baseHp) continue;
+      if (settings.useFactionPassives && f.unit.regenModelSec) {
+        f.regenTimer += dt;
+        if (f.regenTimer >= f.unit.regenModelSec) {
+          f.regenTimer -= f.unit.regenModelSec;
+          const heal = Math.min(f.baseHp - f.hp, f.hpPerModel * Math.max(1, Math.min(4, f.count)));
+          f.hp += heal;
         }
-        if (f.unit.regenHpSec > 0) {
-          f.hp = Math.min(f.baseHp, f.hp + f.unit.regenHpSec * f.count * dt);
-        }
+      }
+      if (f.regenHpSec > 0) {
+        f.hp = Math.min(f.baseHp, f.hp + f.regenHpSec * f.count * dt);
       }
     }
   }

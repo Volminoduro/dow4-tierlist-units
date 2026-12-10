@@ -1,19 +1,25 @@
 import { ARMOUR_TYPES, TIER_ORDER, USAGE_KEYS } from '../data/dow4Metadata';
+import { EMPTY_TECH_MODS, getUnitTechMods } from '../data/dow4Techs';
 import type {
   ArmourType,
   DetailedDuelResult,
   Dow4Unit,
   DuelOpponentResult,
   DuelTracePoint,
+  ResolvedTechMods,
   SimSettings,
   TierGrade,
   UnitDuelSummary,
+  UnitVariant,
   UsageKey,
 } from '../types/dow4';
 
 export const DEFAULT_SETTINGS: SimSettings = {
   mode: 'pop',
+  wargearMode: 'best',
   necronPopFallback: true,
+  useFactionTechs: false,
+  disabledTechIds: [],
   powerWeight: 15,
   dominionWeight: 20,
   upkeepMinutes: 0,
@@ -53,8 +59,98 @@ export function getSimulatableWargearIndices(u: Dow4Unit): number[] {
   return out;
 }
 
+export function makeVariantId(unitId: string, wargearIdx: number): string {
+  return wargearIdx < 0 ? unitId : `${unitId}::wg${wargearIdx}`;
+}
+
+export function parseVariantId(variantId: string): { unitId: string; wargearIdx: number } {
+  const idx = variantId.indexOf('::wg');
+  if (idx < 0) return { unitId: variantId, wargearIdx: -1 };
+  const wg = Number(variantId.slice(idx + 4));
+  return { unitId: variantId.slice(0, idx), wargearIdx: Number.isFinite(wg) ? wg : -1 };
+}
+
+function dropsRangedWeapon(wg: Dow4Unit['wargear'][number]): boolean {
+  return !wg.rangedByArmour && !!wg.meleeByArmour && /(shield|killsaw)/i.test(wg.name);
+}
+
+export interface EffectiveUnitProfile {
+  hp: number;
+  armour: number;
+  invSave: number;
+  range: number;
+  rangedDps: number;
+  meleeDps: number;
+  req: number;
+  pow: number;
+  dom: number;
+  regenHpSec: number;
+  techMods: ResolvedTechMods;
+}
+
+export function getEffectiveUnitProfile(u: Dow4Unit, s: SimSettings, wargearIdx = -1): EffectiveUnitProfile {
+  const wg = wargearIdx >= 0 && wargearIdx < u.wargear.length ? u.wargear[wargearIdx] : null;
+  const tech = getUnitTechMods(u, s);
+
+  const hp = Math.round((u.hp + (wg ? wg.hpBonus : 0) + tech.hpBonus) * tech.hpMult);
+  const armour = Math.max(0, Math.min(10, u.armour + (wg ? wg.armBonus : 0) + tech.armBonus));
+  const invSave = Math.max(0, Math.min(0.9, u.invSave + tech.invSaveBonus));
+
+  let rangedDps = u.rangedDps;
+  let meleeDps = u.meleeDps;
+  let range = u.range;
+
+  if (wg) {
+    if (wg.rangedByArmour) {
+      rangedDps = wg.rangedByArmour[0] ?? u.rangedDps;
+      if (range <= MELEE_RANGE) range = 35;
+    } else if (dropsRangedWeapon(wg)) {
+      rangedDps = 0;
+      range = MELEE_RANGE;
+    }
+    if (wg.meleeByArmour) {
+      meleeDps = wg.meleeByArmour[0] ?? u.meleeDps;
+    }
+  }
+
+  rangedDps *= tech.rangedDpsMult;
+  meleeDps *= tech.meleeDpsMult;
+
+  return {
+    hp,
+    armour,
+    invSave,
+    range,
+    rangedDps,
+    meleeDps,
+    req: u.req + (wg ? wg.req : 0),
+    pow: u.pow + (wg ? wg.pow : 0),
+    dom: u.dom + (wg ? wg.dom : 0),
+    regenHpSec: u.regenHpSec + tech.regenHpSecBonus,
+    techMods: tech,
+  };
+}
+
+export function buildUnitVariant(u: Dow4Unit, s: SimSettings, wargearIdx = -1): UnitVariant {
+  const wg = wargearIdx >= 0 && wargearIdx < u.wargear.length ? u.wargear[wargearIdx] : null;
+  const eff = getEffectiveUnitProfile(u, s, wg ? wargearIdx : -1);
+  return {
+    variantId: makeVariantId(u.id, wg ? wargearIdx : -1),
+    unit: u,
+    wargearIdx: wg ? wargearIdx : -1,
+    wargearName: wg ? wg.name : null,
+    effectiveHp: eff.hp,
+    effectiveArmour: eff.armour,
+    effectiveRangedDps: eff.rangedDps,
+    effectiveMeleeDps: eff.meleeDps,
+    effectiveReq: eff.req,
+    effectivePow: eff.pow,
+    effectiveDom: eff.dom,
+  };
+}
+
 export function computeBaseCost(u: Dow4Unit, s: SimSettings, wargearIdx = -1): number {
-  const wg = wargearIdx >= 0 ? u.wargear[wargearIdx] : null;
+  const wg = wargearIdx >= 0 && wargearIdx < u.wargear.length ? u.wargear[wargearIdx] : null;
   const req = u.req + (wg ? wg.req : 0);
   const pow = u.pow + (wg ? wg.pow : 0);
   const dom = u.dom + (wg ? wg.dom : 0);
@@ -80,24 +176,22 @@ export function computeEffectiveCost(u: Dow4Unit, s: SimSettings, wargearIdx = -
 }
 
 export function computeEffectiveHp(u: Dow4Unit, s: SimSettings, wargearIdx = -1): number {
-  const wg = wargearIdx >= 0 ? u.wargear[wargearIdx] : null;
-  const hp = u.hp + (wg ? wg.hpBonus : 0);
-  const arm = Math.min(10, u.armour + (wg ? wg.armBonus : 0));
+  const eff = getEffectiveUnitProfile(u, s, wargearIdx);
   const aocBonus = s.useFactionPassives && u.aoc > 0 ? u.aoc * 0.65 : 0;
-  const regenBonus = s.useFactionPassives && u.regenModelSec && u.models > 1 ? (hp / u.models) * 1.5 : 0;
-  const invFactor = 1 / Math.max(0.15, Math.min(1 - u.invSave, 1 - arm * 0.055));
+  const regenBonus = s.useFactionPassives && u.regenModelSec && u.models > 1 ? (eff.hp / u.models) * 1.5 : 0;
+  const invFactor = 1 / Math.max(0.15, Math.min(1 - eff.invSave, 1 - eff.armour * 0.055));
   const meleeMult = u.meleeSpecialist ? 1.15 : 1;
-  return Math.round((hp + aocBonus + regenBonus) * invFactor * meleeMult);
+  return Math.round((eff.hp + aocBonus + regenBonus) * invFactor * meleeMult);
 }
 
 /**
- * Computes sustained DPS of a single full-strength squad against target at given distance & state.
- * Follows Dawn of War IV combat rules:
- * - Armour multiplier: max(0.10, 1 - max(0, armour - pen) * 0.08)
- * - Invulnerable save: sustained factor = max(0.10, meleeMod * min(armourMult, 1 - invSave))
- * - Melee specialist: 0.7x melee damage taken
- * - Moving penalty & shooting into melee penalty
- * - Cover: 0.65x average ranged/blast damage taken while stationary in cover
+ * Calcule le DPS soutenu d'une escouade complète contre une cible à une distance et un état donnés.
+ * Règles Dawn of War IV :
+ * - Armure : max(0.10, 1 - max(0, armure - PA) * 0.08)
+ * - Sauvegarde invulnérable : max(0.10, meleeMod * min(armourMult, 1 - invSave))
+ * - Spécialiste mêlée : ×0.7 dégâts subis au corps à corps
+ * - Tir en mouvement, tir dans une mêlée, couvert d'infanterie, armes de zone/blast
+ * - Équipement (wargear) et technologies d'amélioration de faction
  */
 export function squadDpsVs(
   atk: Dow4Unit,
@@ -109,33 +203,41 @@ export function squadDpsVs(
   atkWargearIdx: number,
   defWargearIdx: number,
   aliveEnemyModels = def.models,
-  defArmourDebuff = 0
+  defArmourDebuff = 0,
+  atkTech: ResolvedTechMods = EMPTY_TECH_MODS,
+  defTech: ResolvedTechMods = EMPTY_TECH_MODS
 ): number {
-  const defWg = defWargearIdx >= 0 ? def.wargear[defWargearIdx] : null;
-  const defArmour = Math.max(0, Math.min(10, def.armour + (defWg ? defWg.armBonus : 0) - defArmourDebuff));
-  const atkWg = atkWargearIdx >= 0 ? atk.wargear[atkWargearIdx] : null;
+  const defWg = defWargearIdx >= 0 && defWargearIdx < def.wargear.length ? def.wargear[defWargearIdx] : null;
+  const defArmour = Math.max(
+    0,
+    Math.min(10, def.armour + (defWg ? defWg.armBonus : 0) + defTech.armBonus - defArmourDebuff)
+  );
+  const defInvSave = Math.max(0, Math.min(0.9, def.invSave + defTech.invSaveBonus));
+  const atkWg = atkWargearIdx >= 0 && atkWargearIdx < atk.wargear.length ? atk.wargear[atkWargearIdx] : null;
 
   let total = 0;
 
   // Si un équipement remplace les grilles de DPS, utiliser directement ces valeurs
   if (atkWg && (atkWg.rangedByArmour || atkWg.meleeByArmour)) {
-    const rGrid = atkWg.rangedByArmour || atk.rangedByArmour;
+    const rGrid = atkWg.rangedByArmour || (dropsRangedWeapon(atkWg) ? null : atk.rangedByArmour);
     const mGrid = atkWg.meleeByArmour || atk.meleeByArmour;
-    if (!inMelee && rGrid && dist <= Math.max(MELEE_RANGE, atk.range)) {
-      let base = rGrid[defArmour] ?? 0;
+    const effRange = atkWg.rangedByArmour && atk.range <= MELEE_RANGE ? 35 : Math.max(MELEE_RANGE, atk.range);
+
+    if (!inMelee && rGrid && dist <= effRange) {
+      let base = (rGrid[defArmour] ?? 0) * atkTech.rangedDpsMult;
       if (atkMoving) base *= 0.7;
-      if (def.invSave > 0) {
-        const approxSaveFactor = Math.min(1, (1 - def.invSave) / Math.max(0.1, 1 - Math.max(0, defArmour - 3) * 0.08));
+      if (defInvSave > 0) {
+        const approxSaveFactor = Math.min(1, (1 - defInvSave) / Math.max(0.1, 1 - Math.max(0, defArmour - 3) * 0.08));
         base *= Math.min(1, approxSaveFactor);
       }
       if (defInCover) base *= 0.65;
       total += base;
     }
     if (inMelee && mGrid) {
-      let base = mGrid[defArmour] ?? 0;
+      let base = (mGrid[defArmour] ?? 0) * atkTech.meleeDpsMult;
       if (def.meleeSpecialist) base *= 0.7;
-      if (def.invSave > 0) {
-        const approxSaveFactor = Math.min(1, (1 - def.invSave) / Math.max(0.1, 1 - Math.max(0, defArmour - 4) * 0.08));
+      if (defInvSave > 0) {
+        const approxSaveFactor = Math.min(1, (1 - defInvSave) / Math.max(0.1, 1 - Math.max(0, defArmour - 4) * 0.08));
         base *= Math.min(1, approxSaveFactor);
       }
       total += base;
@@ -163,12 +265,13 @@ export function squadDpsVs(
 
     const armourMult = Math.max(0, 1 - Math.max(0, defArmour - Math.max(0, w.pen)) * 0.08);
     const meleeMod = isMeleeWep && def.meleeSpecialist ? 0.7 : 1;
-    const sustainedFactor = Math.max(0.1, meleeMod * Math.min(armourMult, 1 - def.invSave));
+    const sustainedFactor = Math.max(0.1, meleeMod * Math.min(armourMult, 1 - defInvSave));
     const targetEff = w.mults[def.armourType] ?? 1;
     const hitChance = w.hitChance ? w.hitChance[def.size] : 1;
     const movMult = atkMoving ? w.movingMult : 1;
     const meleeShootMult = !isMeleeWep && inMelee ? w.shootIntoMeleeMult : 1;
     const coverMult = !isMeleeWep && defInCover && !inMelee ? (w.hasBlast ? 0.5 : 0.65) : 1;
+    const techMult = isMeleeWep ? atkTech.meleeDpsMult : atkTech.rangedDpsMult;
 
     // Mise à l'échelle zone / explosion contre escouades multi-figurines
     let splashMult = 1;
@@ -180,7 +283,8 @@ export function squadDpsVs(
       splashMult = 1 + Math.min(1.6, (aliveEnemyModels - 1) * 0.18 * blastCov);
     }
 
-    const wepDps = w.dps * sustainedFactor * targetEff * hitChance * movMult * meleeShootMult * coverMult * splashMult;
+    const wepDps =
+      w.dps * techMult * sustainedFactor * targetEff * hitChance * movMult * meleeShootMult * coverMult * splashMult;
     if (!isMeleeWep && altModeNames.has(w.name)) {
       const cur = altModeBest.get(w.name) ?? 0;
       if (wepDps > cur) altModeBest.set(w.name, wepDps);
@@ -230,7 +334,6 @@ export function planDuel(a: Dow4Unit, b: Dow4Unit, s: SimSettings, costA: number
     const n = budget / cost;
     if (n >= 1) return { n, h: 1 };
     if (n < MIN_FRAC) return null;
-    // Multi-model squads scale count; single-entity units keep full DPS and scale HP
     return models > 1 ? { n, h: 1 } : { n: 1, h: n };
   };
 
@@ -247,12 +350,21 @@ export function planDuel(a: Dow4Unit, b: Dow4Unit, s: SimSettings, costA: number
   };
 }
 
-export function chooseDefaultStrategy(u: Dow4Unit, foe: Dow4Unit): 'hold' | 'charge' | 'kite' {
-  const rangedRatio = u.rangedDps / Math.max(1, u.rangedDps + u.meleeDps);
-  if (rangedRatio >= 0.62 && u.range > Math.max(15, foe.range)) {
+export function chooseDefaultStrategy(
+  u: Dow4Unit,
+  foe: Dow4Unit,
+  effU?: Pick<EffectiveUnitProfile, 'rangedDps' | 'meleeDps' | 'range'>,
+  effFoe?: Pick<EffectiveUnitProfile, 'range'>
+): 'hold' | 'charge' | 'kite' {
+  const rDps = effU ? effU.rangedDps : u.rangedDps;
+  const mDps = effU ? effU.meleeDps : u.meleeDps;
+  const uRange = effU ? effU.range : u.range;
+  const foeRange = effFoe ? effFoe.range : foe.range;
+  const rangedRatio = rDps / Math.max(1, rDps + mDps);
+  if (rangedRatio >= 0.62 && uRange > Math.max(15, foeRange)) {
     return u.speed >= foe.speed ? 'kite' : 'hold';
   }
-  if (rangedRatio >= 0.68 && u.range >= 35) return 'hold';
+  if (rangedRatio >= 0.68 && uRange >= 35) return 'hold';
   return 'charge';
 }
 
@@ -273,26 +385,26 @@ export function simulateDuel(
 ): DetailedDuelResult {
   const wgIdxA = options?.wargearA ?? -1;
   const wgIdxB = options?.wargearB ?? -1;
-  const wgA = wgIdxA >= 0 ? a.wargear[wgIdxA] : null;
-  const wgB = wgIdxB >= 0 ? b.wargear[wgIdxB] : null;
+  const effA = getEffectiveUnitProfile(a, s, wgIdxA);
+  const effB = getEffectiveUnitProfile(b, s, wgIdxB);
 
   const stratA =
     options?.strategyA && options.strategyA !== 'auto'
       ? options.strategyA
-      : chooseDefaultStrategy(a, b);
+      : chooseDefaultStrategy(a, b, effA, effB);
   const stratB =
     options?.strategyB && options.strategyB !== 'auto'
       ? options.strategyB
-      : chooseDefaultStrategy(b, a);
+      : chooseDefaultStrategy(b, a, effB, effA);
 
   const aocA = s.useFactionPassives && a.aoc > 0 ? a.aoc * 0.65 * plan.countA * plan.hpFactorA : 0;
   const aocB = s.useFactionPassives && b.aoc > 0 ? b.aoc * 0.65 * plan.countB * plan.hpFactorB : 0;
 
-  const baseHpA = (a.hp + (wgA ? wgA.hpBonus : 0)) * plan.countA * plan.hpFactorA + aocA;
-  const baseHpB = (b.hp + (wgB ? wgB.hpBonus : 0)) * plan.countB * plan.hpFactorB + aocB;
+  const baseHpA = effA.hp * plan.countA * plan.hpFactorA + aocA;
+  const baseHpB = effB.hp * plan.countB * plan.hpFactorB + aocB;
 
-  const hpPerModelA = (a.hp + (wgA ? wgA.hpBonus : 0)) / Math.max(1, a.models);
-  const hpPerModelB = (b.hp + (wgB ? wgB.hpBonus : 0)) / Math.max(1, b.models);
+  const hpPerModelA = effA.hp / Math.max(1, a.models);
+  const hpPerModelB = effB.hp / Math.max(1, b.models);
 
   const initModelsA = Math.max(1, Math.round(a.models * plan.countA));
   const initModelsB = Math.max(1, Math.round(b.models * plan.countB));
@@ -316,7 +428,6 @@ export function simulateDuel(
   const coverA = options?.coverA ?? (s.useCover && a.canCover);
   const coverB = options?.coverB ?? (s.useCover && b.canCover);
 
-  // Frontline melee saturation limit (prevents 40 squads from stacking 400 models in zero radius)
   const MELEE_SATURATION_CAP = 12;
 
   let t = 0;
@@ -339,20 +450,18 @@ export function simulateDuel(
 
     const inMelee = dist <= MELEE_RANGE;
 
-    // Movement step
     let vA = 0;
     let vB = 0;
     if (!inMelee) {
       if (stratA === 'charge') vA = a.chargeSpeed;
-      else if (stratA === 'kite' && dist < Math.max(MELEE_RANGE + 5, a.range * 0.9)) vA = -a.speed * 0.85;
-      else if (stratA === 'hold' && dist > Math.max(MELEE_RANGE, a.range)) vA = a.speed;
+      else if (stratA === 'kite' && dist < Math.max(MELEE_RANGE + 5, effA.range * 0.9)) vA = -a.speed * 0.85;
+      else if (stratA === 'hold' && dist > Math.max(MELEE_RANGE, effA.range)) vA = a.speed;
 
       if (stratB === 'charge') vB = b.chargeSpeed;
-      else if (stratB === 'kite' && dist < Math.max(MELEE_RANGE + 5, b.range * 0.9)) vB = -b.speed * 0.85;
-      else if (stratB === 'hold' && dist > Math.max(MELEE_RANGE, b.range)) vB = b.speed;
+      else if (stratB === 'kite' && dist < Math.max(MELEE_RANGE + 5, effB.range * 0.9)) vB = -b.speed * 0.85;
+      else if (stratB === 'hold' && dist > Math.max(MELEE_RANGE, effB.range)) vB = b.speed;
 
-      // Prevent infinite kite stalemate: force engagement if both kite
-      if (vA <= 0 && vB <= 0 && dist > Math.max(a.range, b.range)) {
+      if (vA <= 0 && vB <= 0 && dist > Math.max(effA.range, effB.range)) {
         vA = a.speed;
         vB = b.speed;
       }
@@ -368,20 +477,44 @@ export function simulateDuel(
     const scaleA = a.models > 1 ? (aliveModelsA / initModelsA) * plan.countA : plan.countA;
     const scaleB = b.models > 1 ? (aliveModelsB / initModelsB) * plan.countB : plan.countB;
 
-    // Apply melee frontline contact cap
     const meleeCapA = inMelee ? Math.min(scaleA, MELEE_SATURATION_CAP) : scaleA;
     const meleeCapB = inMelee ? Math.min(scaleB, MELEE_SATURATION_CAP) : scaleB;
 
     const shredOnB = a.weapons.some((w) => (w.armourShred || 0) > 0) ? 1 : 0;
     const shredOnA = b.weapons.some((w) => (w.armourShred || 0) > 0) ? 1 : 0;
 
-    const dpsPerSqA = squadDpsVs(a, b, dist, movingA, inMelee, activeCoverB, wgIdxA, wgIdxB, aliveModelsB, shredOnB);
-    const dpsPerSqB = squadDpsVs(b, a, dist, movingB, inMelee, activeCoverA, wgIdxB, wgIdxA, aliveModelsA, shredOnA);
+    const dpsPerSqA = squadDpsVs(
+      a,
+      b,
+      dist,
+      movingA,
+      inMelee,
+      activeCoverB,
+      wgIdxA,
+      wgIdxB,
+      aliveModelsB,
+      shredOnB,
+      effA.techMods,
+      effB.techMods
+    );
+    const dpsPerSqB = squadDpsVs(
+      b,
+      a,
+      dist,
+      movingB,
+      inMelee,
+      activeCoverA,
+      wgIdxB,
+      wgIdxA,
+      aliveModelsA,
+      shredOnA,
+      effB.techMods,
+      effA.techMods
+    );
 
     const dmgA = dpsPerSqA * meleeCapA * dt;
     const dmgB = dpsPerSqB * meleeCapB * dt;
 
-    // Bomb Squig one-shot detonation check
     if (a.name.includes('Bomb Squig') && inMelee) {
       const burst = 1400 * plan.countA;
       hpB -= burst;
@@ -402,7 +535,6 @@ export function simulateDuel(
     dmgDealtA += dmgA;
     dmgDealtB += dmgB;
 
-    // Necron Reanimation (Members return) & passive HP regen
     if (s.useFactionPassives) {
       if (a.regenModelSec && hpA > 0 && hpA < baseHpA) {
         regenTimerA += dt;
@@ -422,9 +554,10 @@ export function simulateDuel(
           reanimatedB += 1;
         }
       }
-      if (a.regenHpSec > 0 && hpA > 0) hpA = Math.min(baseHpA, hpA + a.regenHpSec * plan.countA * dt);
-      if (b.regenHpSec > 0 && hpB > 0) hpB = Math.min(baseHpB, hpB + b.regenHpSec * plan.countB * dt);
     }
+
+    if (effA.regenHpSec > 0 && hpA > 0) hpA = Math.min(baseHpA, hpA + effA.regenHpSec * plan.countA * dt);
+    if (effB.regenHpSec > 0 && hpB > 0) hpB = Math.min(baseHpB, hpB + effB.regenHpSec * plan.countB * dt);
   }
 
   const pctA = Math.max(0, hpA) / baseHpA;
@@ -474,13 +607,26 @@ function gradeFromPercentile(pct: number): TierGrade {
   return 'F';
 }
 
-export function computeAllDuels(units: Dow4Unit[], settings: SimSettings): Record<string, UnitDuelSummary> {
-  const n = units.length;
-  const costs = units.map((u) => computeEffectiveCost(u, settings));
-  const ehps = units.map((u) => computeEffectiveHp(u, settings));
-  const pops = units.map((u) => (isCommander(u) ? 1 : Math.max(1, Math.floor(settings.popCap / Math.max(1, u.pop)))));
+export interface DuelComputationResult {
+  /** Variantes affichées selon settings.wargearMode ('base' | 'best' | 'all') */
+  displayVariants: UnitVariant[];
+  /** Toutes les variantes évaluées (base + wargear simulables si mode !== 'base') */
+  allVariants: UnitVariant[];
+  /** Résumés indexés par variantId (base = unit.id, wargear = `${unit.id}::wg${idx}`) */
+  summaries: Record<string, UnitDuelSummary>;
+  /** Meilleur variantId par unit.id sous les réglages courants */
+  bestVariantByUnit: Record<string, string>;
+}
 
-  // Reference target profiles per ArmourType (median armour & size)
+/**
+ * Évalue les unités (et leurs variantes d'équipement selon settings.wargearMode)
+ * contre le roster canonique de référence (1 entrée de base par unité adverse, sans biais de pondération).
+ */
+export function computeAllDuels(units: Dow4Unit[], settings: SimSettings): DuelComputationResult {
+  const n = units.length;
+  const baseCosts = units.map((u) => computeEffectiveCost(u, settings, -1));
+
+  // Profils cibles de référence par ArmourType (armure moyenne & taille)
   const refTargets: Record<ArmourType, Dow4Unit> = {} as Record<ArmourType, Dow4Unit>;
   for (const at of ARMOUR_TYPES) {
     const group = units.filter((u) => u.armourType === at);
@@ -496,16 +642,16 @@ export function computeAllDuels(units: Dow4Unit[], settings: SimSettings): Recor
     };
   }
 
-  // Pairwise duel matrix (M[i*n + j] = margin of i vs j)
-  const M = new Float64Array(n * n).fill(NaN);
-  const plans: (DuelPlan | null)[] = new Array(n * n).fill(null);
+  // 1. Matrice de référence base vs base (n × n)
+  const baseM = new Float64Array(n * n).fill(NaN);
+  const basePlans: (DuelPlan | null)[] = new Array(n * n).fill(null);
 
   for (let i = 0; i < n; i++) {
     for (let j = i + 1; j < n; j++) {
-      const p = planDuel(units[i], units[j], settings, costs[i], costs[j]);
+      const p = planDuel(units[i], units[j], settings, baseCosts[i], baseCosts[j]);
       if (!p) continue;
-      plans[i * n + j] = p;
-      plans[j * n + i] = {
+      basePlans[i * n + j] = p;
+      basePlans[j * n + i] = {
         countA: p.countB,
         countB: p.countA,
         hpFactorA: p.hpFactorB,
@@ -514,14 +660,31 @@ export function computeAllDuels(units: Dow4Unit[], settings: SimSettings): Recor
         usedPopFallback: p.usedPopFallback,
       };
       const res = simulateDuel(units[i], units[j], p, settings);
-      M[i * n + j] = res.margin;
-      M[j * n + i] = -res.margin;
+      baseM[i * n + j] = res.margin;
+      baseM[j * n + i] = -res.margin;
     }
   }
 
-  // Compute raw metrics per unit
-  interface RawRow {
-    idx: number;
+  // 2. Liste des variantes à évaluer
+  const evaluateWargear = settings.wargearMode !== 'base';
+  const allVariants: UnitVariant[] = [];
+  for (const u of units) {
+    allVariants.push(buildUnitVariant(u, settings, -1));
+    if (evaluateWargear) {
+      for (const wgIdx of getSimulatableWargearIndices(u)) {
+        allVariants.push(buildUnitVariant(u, settings, wgIdx));
+      }
+    }
+  }
+
+  const unitIdxById = new Map<string, number>();
+  units.forEach((u, idx) => unitIdxById.set(u.id, idx));
+
+  interface RawVariantRow {
+    variant: UnitVariant;
+    cost: number;
+    ehp: number;
+    popSlots: number;
     wr: number;
     avgMargin: number;
     vsArmour: Record<ArmourType, number | null>;
@@ -532,7 +695,15 @@ export function computeAllDuels(units: Dow4Unit[], settings: SimSettings): Recor
     mobilityRaw: number;
   }
 
-  const rows: RawRow[] = units.map((u, i) => {
+  const rawRows: RawVariantRow[] = allVariants.map((variant) => {
+    const u = variant.unit;
+    const wgIdx = variant.wargearIdx;
+    const i = unitIdxById.get(u.id)!;
+    const cost = wgIdx < 0 ? baseCosts[i] : computeEffectiveCost(u, settings, wgIdx);
+    const ehp = computeEffectiveHp(u, settings, wgIdx);
+    const popSlots = isCommander(u) ? 1 : Math.max(1, Math.floor(settings.popCap / Math.max(1, u.pop)));
+    const eff = getEffectiveUnitProfile(u, settings, wgIdx);
+
     let wins = 0;
     let marginSum = 0;
     let duels = 0;
@@ -542,16 +713,26 @@ export function computeAllDuels(units: Dow4Unit[], settings: SimSettings): Recor
 
     for (let j = 0; j < n; j++) {
       if (i === j) continue;
-      const m = M[i * n + j];
-      if (Number.isNaN(m)) continue;
-      const s = m > 0.01 ? 1 : m < -0.01 ? 0 : 0.5;
-      wins += s;
+      let m: number;
+      let p: DuelPlan | null;
+
+      if (wgIdx < 0) {
+        m = baseM[i * n + j];
+        p = basePlans[i * n + j];
+        if (Number.isNaN(m) || !p) continue;
+      } else {
+        p = planDuel(u, units[j], settings, cost, baseCosts[j]);
+        if (!p) continue;
+        m = simulateDuel(u, units[j], p, settings, { wargearA: wgIdx, wargearB: -1 }).margin;
+      }
+
+      const score = m > 0.01 ? 1 : m < -0.01 ? 0 : 0.5;
+      wins += score;
       marginSum += m;
       duels++;
       const at = units[j].armourType;
-      armWins[at] += s;
+      armWins[at] += score;
       armCnt[at] += 1;
-      const p = plans[i * n + j]!;
       opp.push({
         j,
         margin: m,
@@ -564,34 +745,36 @@ export function computeAllDuels(units: Dow4Unit[], settings: SimSettings): Recor
 
     const vsArmour = {} as Record<ArmourType, number | null>;
     const dpsPer100Cost = {} as Record<ArmourType, number>;
-    const denom = settings.mode === 'pop' ? Math.max(1, u.pop || 5) * 20 : costs[i];
+    const denom = settings.mode === 'pop' ? Math.max(1, u.pop || 5) * 20 : cost;
 
     for (const at of ARMOUR_TYPES) {
       vsArmour[at] = armCnt[at] > 0 ? Math.round((armWins[at] / armCnt[at]) * 1000) / 1000 : null;
       const rawDps = Math.max(
-        squadDpsVs(u, refTargets[at], Math.min(35, u.range || 35), false, false, false, -1, -1),
-        squadDpsVs(u, refTargets[at], MELEE_RANGE, false, true, false, -1, -1)
+        squadDpsVs(u, refTargets[at], Math.min(35, eff.range || 35), false, false, false, wgIdx, -1, refTargets[at].models, 0, eff.techMods),
+        squadDpsVs(u, refTargets[at], MELEE_RANGE, false, true, false, wgIdx, -1, refTargets[at].models, 0, eff.techMods)
       );
       dpsPer100Cost[at] = Math.round(((rawDps / Math.max(1, denom)) * 100) * 10) / 10;
     }
 
-    const isRangedPrimary = u.rangedDps > u.meleeDps && u.range >= 35;
-    const frontlineRaw = ehps[i] / Math.max(1, denom);
+    const isRangedPrimary = eff.rangedDps > eff.meleeDps && eff.range >= 35;
+    const frontlineRaw = ehp / Math.max(1, denom);
     let rangedRaw = 0;
     if (isRangedPrimary) {
-      const testDist = Math.min(45, u.range);
-      const rInf = squadDpsVs(u, refTargets.Infantry, testDist, false, false, false, -1, -1);
-      const rHeavy = squadDpsVs(u, refTargets['Heavy infantry'], testDist, false, false, false, -1, -1);
-      const rVeh = squadDpsVs(u, refTargets.Vehicle, testDist, false, false, false, -1, -1);
-      // Valorise autant l'appui feu anti-infanterie que l'appui feu antichar à distance
+      const testDist = Math.min(45, eff.range);
+      const rInf = squadDpsVs(u, refTargets.Infantry, testDist, false, false, false, wgIdx, -1, refTargets.Infantry.models, 0, eff.techMods);
+      const rHeavy = squadDpsVs(u, refTargets['Heavy infantry'], testDist, false, false, false, wgIdx, -1, refTargets['Heavy infantry'].models, 0, eff.techMods);
+      const rVeh = squadDpsVs(u, refTargets.Vehicle, testDist, false, false, false, wgIdx, -1, refTargets.Vehicle.models, 0, eff.techMods);
       const blendedRangedDps = Math.max(rInf, rHeavy, rVeh) * 0.65 + ((rInf + rHeavy + rVeh) / 3) * 0.35;
-      rangedRaw = (blendedRangedDps * (1 + u.range / 90)) / Math.max(1, denom);
+      rangedRaw = (blendedRangedDps * (1 + eff.range / 90)) / Math.max(1, denom);
     }
     const mobilityRaw =
-      ((u.speed + u.chargeSpeed * 0.6) * (u.meleeDps + u.rangedDps * 0.5)) / Math.max(1, denom);
+      ((u.speed + u.chargeSpeed * 0.6) * (eff.meleeDps + eff.rangedDps * 0.5)) / Math.max(1, denom);
 
     return {
-      idx: i,
+      variant,
+      cost,
+      ehp,
+      popSlots,
       wr: duels > 0 ? wins / duels : 0,
       avgMargin: duels > 0 ? marginSum / duels : 0,
       vsArmour,
@@ -603,51 +786,83 @@ export function computeAllDuels(units: Dow4Unit[], settings: SimSettings): Recor
     };
   });
 
-  // Calcul des centiles par typologie d'usage DoW4
-  const pctFns: Record<UsageKey, (r: RawRow) => number> = {
+  // 3. Identifier le meilleur équipement par unité
+  const bestRowByUnit = new Map<string, RawVariantRow>();
+  for (const r of rawRows) {
+    const uid = r.variant.unit.id;
+    const prev = bestRowByUnit.get(uid);
+    const curScore = r.wr + r.avgMargin * 0.15;
+    const prevScore = prev ? prev.wr + prev.avgMargin * 0.15 : -Infinity;
+    if (!prev || curScore > prevScore + 0.0001) {
+      bestRowByUnit.set(uid, r);
+    }
+  }
+
+  const bestVariantByUnit: Record<string, string> = {};
+  for (const [uid, r] of bestRowByUnit) {
+    bestVariantByUnit[uid] = r.variant.variantId;
+    r.variant.isBestForUnit = true;
+  }
+
+  // 4. Pool de référence pour les centiles & rangs S->F
+  // En mode 'best', les centiles sont calibrés sur les 63 meilleures variantes (1 par unité)
+  const calibrationRows =
+    settings.wargearMode === 'best'
+      ? rawRows.filter((r) => bestVariantByUnit[r.variant.unit.id] === r.variant.variantId)
+      : rawRows;
+
+  const pctFns: Record<UsageKey, (r: RawVariantRow) => number> = {
     antiInfantry: (() => {
-      const fn = makePercentiles(rows.map((r) => (r.vsArmour.Infantry ?? 0) * 0.6 + r.dpsPer100Cost.Infantry * 0.04));
+      const fn = makePercentiles(
+        calibrationRows.map((r) => (r.vsArmour.Infantry ?? 0) * 0.6 + r.dpsPer100Cost.Infantry * 0.04)
+      );
       return (r) => fn((r.vsArmour.Infantry ?? 0) * 0.6 + r.dpsPer100Cost.Infantry * 0.04);
     })(),
     antiHeavy: (() => {
       const fn = makePercentiles(
-        rows.map((r) => (r.vsArmour['Heavy infantry'] ?? 0) * 0.6 + r.dpsPer100Cost['Heavy infantry'] * 0.05)
+        calibrationRows.map(
+          (r) => (r.vsArmour['Heavy infantry'] ?? 0) * 0.6 + r.dpsPer100Cost['Heavy infantry'] * 0.05
+        )
       );
       return (r) => fn((r.vsArmour['Heavy infantry'] ?? 0) * 0.6 + r.dpsPer100Cost['Heavy infantry'] * 0.05);
     })(),
     antiVehicle: (() => {
-      const fn = makePercentiles(rows.map((r) => (r.vsArmour.Vehicle ?? 0) * 0.55 + r.dpsPer100Cost.Vehicle * 0.06));
+      const fn = makePercentiles(
+        calibrationRows.map((r) => (r.vsArmour.Vehicle ?? 0) * 0.55 + r.dpsPer100Cost.Vehicle * 0.06)
+      );
       return (r) => fn((r.vsArmour.Vehicle ?? 0) * 0.55 + r.dpsPer100Cost.Vehicle * 0.06);
     })(),
     frontline: (() => {
-      const fn = makePercentiles(rows.map((r) => r.frontlineRaw));
+      const fn = makePercentiles(calibrationRows.map((r) => r.frontlineRaw));
       return (r) => fn(r.frontlineRaw);
     })(),
     ranged: (() => {
-      const fn = makePercentiles(rows.map((r) => r.rangedRaw));
+      const fn = makePercentiles(calibrationRows.map((r) => r.rangedRaw));
       return (r) => (r.rangedRaw > 0 ? fn(r.rangedRaw) : 0);
     })(),
     mobility: (() => {
-      const fn = makePercentiles(rows.map((r) => r.mobilityRaw));
+      const fn = makePercentiles(calibrationRows.map((r) => r.mobilityRaw));
       return (r) => fn(r.mobilityRaw);
     })(),
   };
 
-  // Tier percentiles (global or per ArmourType)
-  const globalWrPct = makePercentiles(rows.map((r) => r.wr + r.avgMargin * 0.15));
+  const globalWrPct = makePercentiles(calibrationRows.map((r) => r.wr + r.avgMargin * 0.15));
   const byArmourPct: Partial<Record<ArmourType, (v: number) => number>> = {};
   for (const at of ARMOUR_TYPES) {
-    const grp = rows.filter((r) => units[r.idx].armourType === at);
+    const grp = calibrationRows.filter((r) => r.variant.unit.armourType === at);
     if (grp.length >= 2) {
       byArmourPct[at] = makePercentiles(grp.map((r) => r.wr + r.avgMargin * 0.15));
     }
   }
 
-  const out: Record<string, UnitDuelSummary> = {};
-  for (const r of rows) {
-    const u = units[r.idx];
+  const summaries: Record<string, UnitDuelSummary> = {};
+  for (const r of rawRows) {
+    const u = r.variant.unit;
     const scoreVal = r.wr + r.avgMargin * 0.15;
-    const tierPct = settings.scope === 'armour' && byArmourPct[u.armourType] ? byArmourPct[u.armourType]!(scoreVal) : globalWrPct(scoreVal);
+    const tierPct =
+      settings.scope === 'armour' && byArmourPct[u.armourType]
+        ? byArmourPct[u.armourType]!(scoreVal)
+        : globalWrPct(scoreVal);
 
     const usagePct = {} as Record<UsageKey, number>;
     for (const k of USAGE_KEYS) {
@@ -675,10 +890,13 @@ export function computeAllDuels(units: Dow4Unit[], settings: SimSettings): Recor
         countB: o.countB,
       }));
 
-    out[u.id] = {
+    summaries[r.variant.variantId] = {
+      variantId: r.variant.variantId,
       unitId: u.id,
-      effectiveCost: costs[r.idx],
-      popSlots: pops[r.idx],
+      wargearIdx: r.variant.wargearIdx,
+      wargearName: r.variant.wargearName,
+      effectiveCost: r.cost,
+      popSlots: r.popSlots,
       winRate: Math.round(r.wr * 1000) / 1000,
       avgMargin: Math.round(r.avgMargin * 1000) / 1000,
       tier: gradeFromPercentile(tierPct),
@@ -688,11 +906,21 @@ export function computeAllDuels(units: Dow4Unit[], settings: SimSettings): Recor
       usagePct,
       best,
       worst,
-      ehp: ehps[r.idx],
+      ehp: r.ehp,
     };
   }
 
-  return out;
+  const displayVariants =
+    settings.wargearMode === 'best'
+      ? allVariants.filter((v) => bestVariantByUnit[v.unit.id] === v.variantId)
+      : allVariants;
+
+  return {
+    displayVariants,
+    allVariants,
+    summaries,
+    bestVariantByUnit,
+  };
 }
 
 export { TIER_ORDER };

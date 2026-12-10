@@ -13,11 +13,11 @@ import {
 import { COPY } from '../data/i18n';
 import { isCommander } from '../sim/dow4Sim';
 import type {
-  Dow4Unit,
   FactionId,
   Lang,
   SimSettings,
   UnitDuelSummary,
+  UnitVariant,
 } from '../types/dow4';
 import { GameSprite, ResourceIcon, RoleIcon, UnitPortrait } from './RoleIcon';
 
@@ -25,7 +25,7 @@ export type TierViewMode = 'tiers' | 'table' | 'matrix';
 
 interface TierListViewProps {
   lang: Lang;
-  units: Dow4Unit[];
+  variants: UnitVariant[];
   summaries: Record<string, UnitDuelSummary>;
   selectedFaction: FactionId | 'all';
   settings: SimSettings;
@@ -33,33 +33,34 @@ interface TierListViewProps {
   onSearchChange: (q: string) => void;
   viewMode: TierViewMode;
   onViewModeChange: (v: TierViewMode) => void;
-  selectedUnitId: string | null;
-  pinnedUnitId: string | null;
-  onSelectUnit: (id: string) => void;
+  selectedVariantId: string | null;
+  pinnedVariantId: string | null;
+  onSelectVariant: (variantId: string) => void;
   onClearAllFilters: () => void;
 }
 
 type SortKey = 'winRate' | 'name' | 'cost' | 'pop' | 'hp' | 'armour' | 'ranged' | 'melee';
 
-function CostWithIcons({ unit }: { unit: Dow4Unit }) {
+function CostWithIcons({ variant }: { variant: UnitVariant }) {
+  const { unit, effectiveReq, effectivePow, effectiveDom } = variant;
   return (
     <span className="inline-flex items-center gap-2 font-mono-num text-stone-300 truncate">
-      {unit.req > 0 && (
+      {effectiveReq > 0 && (
         <span className="inline-flex items-center gap-1">
           <ResourceIcon kind="req" className="w-3.5 h-3.5" />
-          <span>{unit.req}</span>
+          <span>{effectiveReq}</span>
         </span>
       )}
-      {unit.pow > 0 && (
+      {effectivePow > 0 && (
         <span className="inline-flex items-center gap-1">
           <ResourceIcon kind="pow" className="w-3.5 h-3.5" />
-          <span>{unit.pow}</span>
+          <span>{effectivePow}</span>
         </span>
       )}
-      {unit.dom > 0 && (
+      {effectiveDom > 0 && (
         <span className="inline-flex items-center gap-1">
           <ResourceIcon kind="dom" className="w-3.5 h-3.5" />
-          <span>{unit.dom}</span>
+          <span>{effectiveDom}</span>
         </span>
       )}
       {unit.waaaghReq > 0 && (
@@ -74,7 +75,7 @@ function CostWithIcons({ unit }: { unit: Dow4Unit }) {
 
 export function TierListView({
   lang,
-  units,
+  variants,
   summaries,
   selectedFaction,
   settings,
@@ -82,9 +83,9 @@ export function TierListView({
   onSearchChange,
   viewMode,
   onViewModeChange,
-  selectedUnitId,
-  pinnedUnitId,
-  onSelectUnit,
+  selectedVariantId,
+  pinnedVariantId,
+  onSelectVariant,
   onClearAllFilters,
 }: TierListViewProps) {
   const c = COPY[lang];
@@ -95,43 +96,43 @@ export function TierListView({
   const factionBanner = selectedFaction !== 'all' ? FACTIONS[selectedFaction] : null;
 
   const sortedForTable = useMemo(() => {
-    const arr = units.slice();
+    const arr = variants.slice();
     const mult = sortDir === 'desc' ? -1 : 1;
     arr.sort((a, b) => {
-      const sa = summaries[a.id];
-      const sb = summaries[b.id];
+      const sa = summaries[a.variantId];
+      const sb = summaries[b.variantId];
       switch (sortKey) {
         case 'name':
-          return a.name.localeCompare(b.name) * -mult;
+          return a.unit.name.localeCompare(b.unit.name) * -mult;
         case 'cost':
           return ((sa?.effectiveCost || 0) - (sb?.effectiveCost || 0)) * mult;
         case 'pop':
-          return (a.pop - b.pop) * mult;
+          return (a.unit.pop - b.unit.pop) * mult;
         case 'hp':
-          return (a.hp - b.hp) * mult;
+          return (a.effectiveHp - b.effectiveHp) * mult;
         case 'armour':
-          return (a.armour - b.armour) * mult;
+          return (a.effectiveArmour - b.effectiveArmour) * mult;
         case 'ranged':
-          return (a.rangedDps - b.rangedDps) * mult;
+          return (a.effectiveRangedDps - b.effectiveRangedDps) * mult;
         case 'melee':
-          return (a.meleeDps - b.meleeDps) * mult;
+          return (a.effectiveMeleeDps - b.effectiveMeleeDps) * mult;
         case 'winRate':
         default:
           return ((sa?.winRate || 0) - (sb?.winRate || 0)) * mult;
       }
     });
     return arr;
-  }, [units, summaries, sortKey, sortDir]);
+  }, [variants, summaries, sortKey, sortDir]);
 
   const sortedForMatrix = useMemo(() => {
-    return units.slice().sort((a, b) => {
-      const sa = summaries[a.id];
-      const sb = summaries[b.id];
+    return variants.slice().sort((a, b) => {
+      const sa = summaries[a.variantId];
+      const sb = summaries[b.variantId];
       if (!sa || !sb) return 0;
       if (matrixSort === 'winRate') return sb.winRate - sa.winRate;
       return (sb.usagePct[matrixSort] || 0) - (sa.usagePct[matrixSort] || 0);
     });
-  }, [units, summaries, matrixSort]);
+  }, [variants, summaries, matrixSort]);
 
   const toggleSort = (k: SortKey) => {
     if (sortKey === k) setSortDir((d) => (d === 'desc' ? 'asc' : 'desc'));
@@ -226,7 +227,7 @@ export function TierListView({
 
         <div className="flex items-center gap-4">
           <span className="font-mono-num text-xs text-stone-400 whitespace-nowrap">
-            {units.length} {c.unitsShown}
+            {variants.length} {c.unitsShown}
           </span>
 
           <div
@@ -275,7 +276,7 @@ export function TierListView({
       </div>
 
       {/* Empty State */}
-      {units.length === 0 ? (
+      {variants.length === 0 ? (
         <div className="dow-panel rounded-md p-10 text-center">
           <p className="font-display text-xl font-bold text-stone-200">{c.noResultsTitle}</p>
           <p className="mt-1 text-sm text-stone-400">{c.noResultsDesc}</p>
@@ -291,10 +292,10 @@ export function TierListView({
         /* VUE TIERS S -> F */
         <div className="space-y-3">
           {TIER_ORDER.map((tier) => {
-            const tierUnits = units
-              .filter((u) => summaries[u.id]?.tier === tier)
-              .sort((a, b) => (summaries[b.id]?.winRate || 0) - (summaries[a.id]?.winRate || 0));
-            if (tierUnits.length === 0) return null;
+            const tierVariants = variants
+              .filter((v) => summaries[v.variantId]?.tier === tier)
+              .sort((a, b) => (summaries[b.variantId]?.winRate || 0) - (summaries[a.variantId]?.winRate || 0));
+            if (tierVariants.length === 0) return null;
             const ts = TIER_STYLE[tier];
 
             return (
@@ -311,17 +312,18 @@ export function TierListView({
                     {tier}
                   </span>
                   <span className="font-mono-num text-[11px] text-stone-400">
-                    {tierUnits.length}
+                    {tierVariants.length}
                   </span>
                 </div>
 
                 {/* Cards Grid */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2.5 p-3">
-                  {tierUnits.map((u) => {
-                    const sum = summaries[u.id];
+                  {tierVariants.map((v) => {
+                    const u = v.unit;
+                    const sum = summaries[v.variantId];
                     const fm = FACTIONS[u.faction];
-                    const isSelected = selectedUnitId === u.id;
-                    const isPinned = pinnedUnitId === u.id;
+                    const isSelected = selectedVariantId === v.variantId;
+                    const isPinned = pinnedVariantId === v.variantId;
                     const wrPct = Math.round((sum?.winRate || 0) * 100);
                     const topUsage = sum?.anti[0]
                       ? lang === 'fr'
@@ -331,9 +333,9 @@ export function TierListView({
 
                     return (
                       <button
-                        key={u.id}
+                        key={v.variantId}
                         type="button"
-                        onClick={() => onSelectUnit(u.id)}
+                        onClick={() => onSelectVariant(v.variantId)}
                         className={`group text-left rounded-sm border p-2.5 transition-all duration-150 cursor-pointer flex gap-2.5 ${
                           isSelected
                             ? 'border-[#C99B3B] bg-[#1B1F29] shadow-[inset_0_1px_0_rgba(240,202,115,0.2)]'
@@ -368,12 +370,24 @@ export function TierListView({
                               </div>
                             </div>
 
+                            {v.wargearName && (
+                              <div className="mt-0.5 flex items-center gap-1 truncate">
+                                <span
+                                  className="inline-block max-w-full truncate rounded-xs border border-[#5A4728]/80 bg-[#1F190E] px-1.5 py-0.5 text-[10px] font-medium text-[#F0CA73]"
+                                  title={v.wargearName}
+                                >
+                                  {settings.wargearMode === 'all' && v.isBestForUnit ? '★ ' : ''}
+                                  {v.wargearName}
+                                </span>
+                              </div>
+                            )}
+
                             <div className="mt-1 text-[11px] text-stone-400 truncate">
                               <span>{labelArmour(u.armourType, lang, true)}</span>
                               <span aria-hidden="true" className="mx-1 text-stone-600">·</span>
                               <span className="inline-flex items-center gap-0.5 font-mono-num">
                                 <GameSprite spriteId="u42" className="w-3 h-3 opacity-80" />
-                                {u.armour}
+                                {v.effectiveArmour}
                               </span>
                               <span aria-hidden="true" className="mx-1 text-stone-600">·</span>
                               <span className="font-mono-num">{u.models} {lang === 'fr' ? 'fig.' : 'mod.'}</span>
@@ -382,7 +396,7 @@ export function TierListView({
 
                           <div className="mt-2 pt-1.5 border-t border-[#232934] flex items-center justify-between gap-2 text-xs">
                             {settings.mode === 'cost' ? (
-                              <CostWithIcons unit={u} />
+                              <CostWithIcons variant={v} />
                             ) : (
                               <span className="inline-flex items-center gap-1 font-mono-num text-stone-300 truncate">
                                 <GameSprite spriteId="u15" className="w-3.5 h-3.5 opacity-90" />
@@ -497,8 +511,9 @@ export function TierListView({
               </tr>
             </thead>
             <tbody className="divide-y divide-[#222732]">
-              {sortedForTable.map((u) => {
-                const sum = summaries[u.id];
+              {sortedForTable.map((v) => {
+                const u = v.unit;
+                const sum = summaries[v.variantId];
                 const fm = FACTIONS[u.faction];
                 const ts = TIER_STYLE[sum?.tier || 'C'];
                 const wr = Math.round((sum?.winRate || 0) * 100);
@@ -510,10 +525,10 @@ export function TierListView({
 
                 return (
                   <tr
-                    key={u.id}
-                    onClick={() => onSelectUnit(u.id)}
+                    key={v.variantId}
+                    onClick={() => onSelectVariant(v.variantId)}
                     className={`cursor-pointer transition-colors ${
-                      selectedUnitId === u.id ? 'bg-[#C99B3B]/15' : 'hover:bg-[#191F2B]'
+                      selectedVariantId === v.variantId ? 'bg-[#C99B3B]/15' : 'hover:bg-[#191F2B]'
                     }`}
                   >
                     <td className="py-2 px-3">
@@ -526,6 +541,11 @@ export function TierListView({
                         <UnitPortrait unit={u} className="w-6 h-8 rounded-xs border border-[#2F3643]" />
                         <RoleIcon unit={u} className="w-3.5 h-3.5" />
                         <span className="font-medium text-stone-100 whitespace-nowrap">{u.name}</span>
+                        {v.wargearName && (
+                          <span className="rounded-xs border border-[#5A4728]/70 bg-[#1F190E] px-1.5 py-0.5 text-[10px] text-[#F0CA73] whitespace-nowrap">
+                            {v.wargearName}
+                          </span>
+                        )}
                         <img
                           src={fm.crestPath}
                           alt={fm.shortName}
@@ -545,14 +565,14 @@ export function TierListView({
                       {u.pop === 0 ? 'Cmd' : isCommander(u) ? `${u.pop} · Cmd` : u.pop}
                     </td>
                     <td className="py-2 px-3 text-right font-mono-num text-stone-200">
-                      {u.hp.toLocaleString()}
+                      {v.effectiveHp.toLocaleString()}
                     </td>
-                    <td className="py-2 px-3 text-right font-mono-num text-stone-300">{u.armour}</td>
+                    <td className="py-2 px-3 text-right font-mono-num text-stone-300">{v.effectiveArmour}</td>
                     <td className="py-2 px-3 text-right font-mono-num text-stone-300">
-                      {u.rangedDps > 0 ? Math.round(u.rangedDps) : '—'}
+                      {v.effectiveRangedDps > 0 ? Math.round(v.effectiveRangedDps) : '—'}
                     </td>
                     <td className="py-2 px-3 text-right font-mono-num text-stone-300">
-                      {u.meleeDps > 0 ? Math.round(u.meleeDps) : '—'}
+                      {v.effectiveMeleeDps > 0 ? Math.round(v.effectiveMeleeDps) : '—'}
                     </td>
                     <td className="py-2 px-3 text-right font-mono-num font-bold text-[#F0CA73]">
                       {wr}%
@@ -593,14 +613,15 @@ export function TierListView({
               </tr>
             </thead>
             <tbody className="divide-y divide-[#222732]">
-              {sortedForMatrix.map((u) => {
-                const sum = summaries[u.id];
+              {sortedForMatrix.map((v) => {
+                const u = v.unit;
+                const sum = summaries[v.variantId];
                 const fm = FACTIONS[u.faction];
                 const ts = TIER_STYLE[sum?.tier || 'C'];
                 return (
                   <tr
-                    key={u.id}
-                    onClick={() => onSelectUnit(u.id)}
+                    key={v.variantId}
+                    onClick={() => onSelectVariant(v.variantId)}
                     className="cursor-pointer hover:bg-[#191F2B]"
                   >
                     <td className="py-1.5 px-3 whitespace-nowrap">
@@ -610,6 +631,11 @@ export function TierListView({
                         </span>
                         <UnitPortrait unit={u} className="w-5 h-7 rounded-xs border border-[#2F3643]" />
                         <span className="font-medium text-stone-100">{u.name}</span>
+                        {v.wargearName && (
+                          <span className="rounded-xs border border-[#5A4728]/70 bg-[#1F190E] px-1.5 py-0.5 text-[10px] text-[#F0CA73]">
+                            {v.wargearName}
+                          </span>
+                        )}
                         <img
                           src={fm.crestPath}
                           alt={fm.shortName}

@@ -12,6 +12,13 @@ export interface CopyDict {
   modePop: string;
   modeCostDesc: string;
   modePopDesc: string;
+  wargearModeTitle: string;
+  wargearBase: string;
+  wargearBest: string;
+  wargearAll: string;
+  wargearBaseDesc: string;
+  wargearBestDesc: string;
+  wargearAllDesc: string;
   armourFilterTitle: string;
   allCategories: string;
   includeCommanders: string;
@@ -27,6 +34,9 @@ export interface CopyDict {
   necronPopFallbackLabel: string;
   necronFallbackNote: string;
   fallbackPopBadge: string;
+  useFactionTechsLabel: string;
+  bestLoadoutBadge: string;
+  abilityOnlyTag: string;
   scopeLabel: string;
   scopeAll: string;
   scopeArmour: string;
@@ -76,6 +86,13 @@ export const COPY: Record<Lang, CopyDict> = {
     modePop: 'Limite de pop',
     modeCostDesc: 'Chaque camp dépense le même budget en ressources équivalentes.',
     modePopDesc: 'Coût ignoré : chaque camp aligne le maximum permis par la limite de population.',
+    wargearModeTitle: 'Équipement (Wargear)',
+    wargearBase: 'Base',
+    wargearBest: 'Meilleur',
+    wargearAll: 'Tous',
+    wargearBaseDesc: 'Évalue uniquement l’armement de base de chaque unité.',
+    wargearBestDesc: 'Ne garde que le meilleur équipement par unité selon le mode actif.',
+    wargearAllDesc: 'Affiche la version de base et chaque variante d’équipement simulable.',
     armourFilterTitle: 'Catégorie d’armure',
     allCategories: 'Toutes',
     includeCommanders: 'Inclure Commandants dans « Toutes »',
@@ -91,6 +108,9 @@ export const COPY: Record<Lang, CopyDict> = {
     necronPopFallbackLabel: 'Fallback pop. (Nécron vs autres)',
     necronFallbackNote: 'Économie Dominion incomparable à Réq./Énergie : les duels Nécron vs autres factions basculent automatiquement sur la population.',
     fallbackPopBadge: 'Fallback pop.',
+    useFactionTechsLabel: 'Technologies de faction (recherches)',
+    bestLoadoutBadge: 'Meilleur',
+    abilityOnlyTag: 'Capacité / Aura',
     scopeLabel: 'Calcul du rang',
     scopeAll: 'Toutes unités confondues',
     scopeArmour: 'Relatif au type d’armure',
@@ -138,6 +158,13 @@ export const COPY: Record<Lang, CopyDict> = {
     modePop: 'Pop Cap',
     modeCostDesc: 'Both sides spend the same equivalent resource budget.',
     modePopDesc: 'Resource costs ignored: each side fields up to the population cap.',
+    wargearModeTitle: 'Squad Wargear',
+    wargearBase: 'Base',
+    wargearBest: 'Best',
+    wargearAll: 'All',
+    wargearBaseDesc: 'Evaluates only each unit’s default loadout.',
+    wargearBestDesc: 'Keeps only the top-performing loadout per unit for the active mode.',
+    wargearAllDesc: 'Displays default loadouts alongside every simulatable wargear variant.',
     armourFilterTitle: 'Armour Class',
     allCategories: 'All',
     includeCommanders: 'Include Commanders in « All »',
@@ -153,6 +180,9 @@ export const COPY: Record<Lang, CopyDict> = {
     necronPopFallbackLabel: 'Pop fallback (Necron vs others)',
     necronFallbackNote: 'Dominion economy is not directly comparable to Req./Power: Necron vs non-Necron duels automatically fall back to population.',
     fallbackPopBadge: 'Pop fallback',
+    useFactionTechsLabel: 'Faction Research Techs',
+    bestLoadoutBadge: 'Best',
+    abilityOnlyTag: 'Ability / Aura',
     scopeLabel: 'Tier Ranking Scope',
     scopeAll: 'Across all units',
     scopeArmour: 'Within same armour class',

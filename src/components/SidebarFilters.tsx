@@ -7,8 +7,9 @@ import {
   USAGE_META,
   labelArmour,
 } from '../data/dow4Metadata';
+import { FACTION_TECHS } from '../data/dow4Techs';
 import { COPY } from '../data/i18n';
-import type { ArmourType, FactionId, Lang, SimSettings, UsageKey } from '../types/dow4';
+import type { ArmourType, FactionId, Lang, SimSettings, UsageKey, WargearDisplayMode } from '../types/dow4';
 
 interface SidebarFiltersProps {
   lang: Lang;
@@ -131,6 +132,40 @@ export function SidebarFilters({
             {c.necronFallbackNote}
           </p>
         )}
+      </section>
+
+      {/* Wargear / Equipment Display Mode */}
+      <section className="dow-panel rounded-md p-4">
+        <h2 className="font-display text-sm font-bold tracking-wider text-[#E2BC6B] uppercase mb-2.5 pb-2 border-b border-[#252A36]">
+          {c.wargearModeTitle}
+        </h2>
+        <div className="dow-subpanel grid grid-cols-3 gap-1 p-1 rounded-sm">
+          {([
+            ['base', c.wargearBase],
+            ['best', c.wargearBest],
+            ['all', c.wargearAll],
+          ] as Array<[WargearDisplayMode, string]>).map(([modeKey, lbl]) => (
+            <button
+              key={modeKey}
+              type="button"
+              onClick={() => onUpdateSettings({ wargearMode: modeKey })}
+              className={`px-2 py-1.5 text-xs font-semibold rounded-sm transition-colors whitespace-nowrap cursor-pointer ${
+                settings.wargearMode === modeKey
+                  ? 'bg-gradient-to-b from-[#DFB763] to-[#A67E32] text-[#090B0E]'
+                  : 'text-stone-400 hover:text-stone-100'
+              }`}
+            >
+              {lbl}
+            </button>
+          ))}
+        </div>
+        <p className="mt-2.5 text-xs leading-relaxed text-stone-400">
+          {settings.wargearMode === 'base'
+            ? c.wargearBaseDesc
+            : settings.wargearMode === 'best'
+              ? c.wargearBestDesc
+              : c.wargearAllDesc}
+        </p>
       </section>
 
       {/* Armour Type Filter */}
@@ -351,7 +386,54 @@ export function SidebarFilters({
               />
               <span>{c.necronPopFallbackLabel}</span>
             </label>
+            <label className="flex items-center gap-2 text-stone-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={settings.useFactionTechs}
+                onChange={(e) => onUpdateSettings({ useFactionTechs: e.target.checked })}
+                className="accent-[#D4A853]"
+              />
+              <span>{c.useFactionTechsLabel}</span>
+            </label>
           </div>
+
+          {settings.useFactionTechs && (
+            <div className="rounded-sm border border-[#2A303D] bg-[#0B0E14] p-2.5 space-y-1.5">
+              <div className="text-[11px] font-semibold text-[#E2BC6B]">
+                {lang === 'fr' ? 'Recherches actives (0 coût, temps seul)' : 'Active research techs (0 cost, time only)'}
+              </div>
+              <div className="max-h-40 overflow-y-auto space-y-1 pr-1">
+                {FACTION_TECHS.filter((t) => selectedFaction === 'all' || t.faction === selectedFaction).map((tech) => {
+                  const disabled = (settings.disabledTechIds || []).includes(tech.id);
+                  return (
+                    <label
+                      key={tech.id}
+                      title={lang === 'fr' ? tech.descFr : tech.descEn}
+                      className="flex items-start gap-1.5 text-[11px] text-stone-300 cursor-pointer"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={!disabled}
+                        onChange={(e) => {
+                          const prev = new Set(settings.disabledTechIds || []);
+                          if (e.target.checked) prev.delete(tech.id);
+                          else prev.add(tech.id);
+                          onUpdateSettings({ disabledTechIds: [...prev] });
+                        }}
+                        className="mt-0.5 accent-[#D4A853]"
+                      />
+                      <span className="leading-tight">
+                        <span className="font-medium text-stone-200">
+                          {lang === 'fr' ? tech.nameFr : tech.nameEn}
+                        </span>{' '}
+                        <span className="text-stone-500">({FACTIONS[tech.faction].shortName})</span>
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           <button
             type="button"

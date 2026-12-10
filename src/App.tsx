@@ -10,7 +10,7 @@ import { DOW4_UNITS } from './data/dow4Units';
 import { DEFAULT_SETTINGS, computeAllDuels, isCommander } from './sim/dow4Sim';
 import type { ArmourType, FactionId, Lang, SimSettings, UsageKey } from './types/dow4';
 
-const STORAGE_KEY = 'dow4_tierlist_prefs_v2';
+const STORAGE_KEY = 'dow4_tierlist_prefs_v3';
 
 export default function App() {
   const [lang, setLang] = useState<Lang>('fr');
@@ -31,9 +31,14 @@ export default function App() {
     return DEFAULT_SETTINGS;
   });
 
-  const [selectedUnitId, setSelectedUnitId] = useState<string | null>(null);
-  const [pinnedUnitId, setPinnedUnitId] = useState<string | null>(null);
-  const [duelLabUnits, setDuelLabUnits] = useState<{ a: string | null; b: string | null }>({
+  const [selectedVariantId, setSelectedVariantId] = useState<string | null>(null);
+  const [pinnedVariantId, setPinnedVariantId] = useState<string | null>(null);
+  const [duelLabUnits, setDuelLabUnits] = useState<{
+    a: string | null;
+    wargearA?: number;
+    b: string | null;
+    wargearB?: number;
+  }>({
     a: null,
     b: null,
   });
@@ -46,13 +51,15 @@ export default function App() {
     }
   }, [settings]);
 
-  // Run full pairwise Dawn of War IV duel simulation whenever settings change
-  const summaries = useMemo(() => computeAllDuels(DOW4_UNITS, settings), [settings]);
+  // Simulation des duels DoW4 (unités de base + variantes wargear selon settings.wargearMode)
+  const duelData = useMemo(() => computeAllDuels(DOW4_UNITS, settings), [settings]);
+  const { summaries, displayVariants, bestVariantByUnit } = duelData;
 
-  // Filtered units for Tier List view
-  const filteredUnits = useMemo(() => {
+  // Variantes filtrées pour la vue Tier List
+  const filteredVariants = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return DOW4_UNITS.filter((u) => {
+    return displayVariants.filter((v) => {
+      const u = v.unit;
       if (selectedFaction !== 'all' && u.faction !== selectedFaction) return false;
 
       if (selectedArmours.size > 0) {
@@ -62,7 +69,7 @@ export default function App() {
       }
 
       if (selectedUsages.size > 0) {
-        const sum = summaries[u.id];
+        const sum = summaries[v.variantId];
         if (!sum) return false;
         const matchesUsage = [...selectedUsages].some(
           (uk) => sum.anti.some((a) => a.key === uk) || sum.usagePct[uk] >= 75
@@ -70,13 +77,19 @@ export default function App() {
         if (!matchesUsage) return false;
       }
 
-      if (q && !u.name.toLowerCase().includes(q) && !u.role.toLowerCase().includes(q)) {
+      if (
+        q &&
+        !u.name.toLowerCase().includes(q) &&
+        !u.role.toLowerCase().includes(q) &&
+        !(v.wargearName && v.wargearName.toLowerCase().includes(q))
+      ) {
         return false;
       }
 
       return true;
     });
   }, [
+    displayVariants,
     selectedFaction,
     selectedArmours,
     includeCommanders,
@@ -84,11 +97,6 @@ export default function App() {
     searchQuery,
     summaries,
   ]);
-
-  const selectedUnit = useMemo(
-    () => (selectedUnitId ? DOW4_UNITS.find((u) => u.id === selectedUnitId) || null : null),
-    [selectedUnitId]
-  );
 
   const toggleArmour = (a: ArmourType) => {
     setSelectedArmours((prev) => {
@@ -119,13 +127,13 @@ export default function App() {
     setSearchQuery('');
   };
 
-  const handleTogglePin = (id: string) => {
-    setPinnedUnitId((prev) => (prev === id ? null : id));
+  const handleTogglePin = (variantId: string) => {
+    setPinnedVariantId((prev) => (prev === variantId ? null : variantId));
   };
 
-  const handleTestInDuelLab = (unitAId: string, unitBId?: string) => {
-    setDuelLabUnits({ a: unitAId, b: unitBId || null });
-    setSelectedUnitId(null);
+  const handleTestInDuelLab = (unitAId: string, wargearA = -1, unitBId?: string, wargearB = -1) => {
+    setDuelLabUnits({ a: unitAId, wargearA, b: unitBId || null, wargearB });
+    setSelectedVariantId(null);
     setActiveTab('duellab');
   };
 
@@ -174,7 +182,7 @@ export default function App() {
 
             <TierListView
               lang={lang}
-              units={filteredUnits}
+              variants={filteredVariants}
               summaries={summaries}
               selectedFaction={selectedFaction}
               settings={settings}
@@ -182,9 +190,9 @@ export default function App() {
               onSearchChange={setSearchQuery}
               viewMode={viewMode}
               onViewModeChange={setViewMode}
-              selectedUnitId={selectedUnitId}
-              pinnedUnitId={pinnedUnitId}
-              onSelectUnit={setSelectedUnitId}
+              selectedVariantId={selectedVariantId}
+              pinnedVariantId={pinnedVariantId}
+              onSelectVariant={setSelectedVariantId}
               onClearAllFilters={clearAllFilters}
             />
           </div>
@@ -195,19 +203,22 @@ export default function App() {
             lang={lang}
             units={DOW4_UNITS}
             summaries={summaries}
+            bestVariantByUnit={bestVariantByUnit}
             settings={settings}
-            onSelectUnit={setSelectedUnitId}
+            onSelectVariant={setSelectedVariantId}
           />
         )}
 
         {activeTab === 'duellab' && (
           <DuelLabView
-            key={`${duelLabUnits.a || ''}-${duelLabUnits.b || ''}`}
+            key={`${duelLabUnits.a || ''}:${duelLabUnits.wargearA ?? -1}-${duelLabUnits.b || ''}:${duelLabUnits.wargearB ?? -1}`}
             lang={lang}
             units={DOW4_UNITS}
             settings={settings}
             initialUnitAId={duelLabUnits.a}
+            initialWargearA={duelLabUnits.wargearA}
             initialUnitBId={duelLabUnits.b}
+            initialWargearB={duelLabUnits.wargearB}
           />
         )}
 
@@ -216,14 +227,15 @@ export default function App() {
 
       <UnitDetailDrawer
         lang={lang}
-        unit={selectedUnit}
+        selectedVariantId={selectedVariantId}
         allUnits={DOW4_UNITS}
         summaries={summaries}
+        bestVariantByUnit={bestVariantByUnit}
         settings={settings}
-        pinnedUnitId={pinnedUnitId}
+        pinnedVariantId={pinnedVariantId}
         onTogglePin={handleTogglePin}
-        onClose={() => setSelectedUnitId(null)}
-        onSelectUnit={setSelectedUnitId}
+        onClose={() => setSelectedVariantId(null)}
+        onSelectVariant={setSelectedVariantId}
         onTestInDuelLab={handleTestInDuelLab}
       />
 

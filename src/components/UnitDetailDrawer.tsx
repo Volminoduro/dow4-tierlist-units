@@ -9,12 +9,17 @@ import {
   labelArmour,
   labelRole,
 } from '../data/dow4Metadata';
+import { FACTION_TECHS } from '../data/dow4Techs';
 import { COPY } from '../data/i18n';
 import {
   computeBaseCost,
   computeEffectiveCost,
   computeEffectiveHp,
+  getEffectiveUnitProfile,
+  hasSimulatableWargearStats,
   isCommander,
+  makeVariantId,
+  parseVariantId,
   planDuel,
   simulateDuel,
 } from '../sim/dow4Sim';
@@ -23,15 +28,16 @@ import { GameSprite, ResourceIcon, RoleIcon, UnitPortrait } from './RoleIcon';
 
 interface UnitDetailDrawerProps {
   lang: Lang;
-  unit: Dow4Unit | null;
+  selectedVariantId: string | null;
   allUnits: Dow4Unit[];
   summaries: Record<string, UnitDuelSummary>;
+  bestVariantByUnit: Record<string, string>;
   settings: SimSettings;
-  pinnedUnitId: string | null;
-  onTogglePin: (id: string) => void;
+  pinnedVariantId: string | null;
+  onTogglePin: (variantId: string) => void;
   onClose: () => void;
-  onSelectUnit: (id: string) => void;
-  onTestInDuelLab: (unitAId: string, unitBId?: string) => void;
+  onSelectVariant: (variantId: string) => void;
+  onTestInDuelLab: (unitAId: string, wargearA?: number, unitBId?: string, wargearB?: number) => void;
 }
 
 function DeltaTag({ val, refVal, higherIsBetter = true }: { val: number; refVal?: number; higherIsBetter?: boolean }) {
@@ -50,14 +56,15 @@ function DeltaTag({ val, refVal, higherIsBetter = true }: { val: number; refVal?
 
 export function UnitDetailDrawer({
   lang,
-  unit,
+  selectedVariantId,
   allUnits,
   summaries,
+  bestVariantByUnit,
   settings,
-  pinnedUnitId,
+  pinnedVariantId,
   onTogglePin,
   onClose,
-  onSelectUnit,
+  onSelectVariant,
   onTestInDuelLab,
 }: UnitDetailDrawerProps) {
   const c = COPY[lang];
@@ -67,24 +74,47 @@ export function UnitDetailDrawer({
     [allUnits]
   );
 
-  const pinnedUnit = pinnedUnitId && unit && pinnedUnitId !== unit.id ? unitById[pinnedUnitId] || null : null;
+  const parsedSel = selectedVariantId ? parseVariantId(selectedVariantId) : null;
+  const unit = parsedSel ? unitById[parsedSel.unitId] || null : null;
+  const activeWargearIdx =
+    unit && parsedSel && parsedSel.wargearIdx >= 0 && parsedSel.wargearIdx < unit.wargear.length
+      ? parsedSel.wargearIdx
+      : -1;
+  const activeVariantId = unit ? makeVariantId(unit.id, activeWargearIdx) : null;
+
+  const parsedPin = pinnedVariantId ? parseVariantId(pinnedVariantId) : null;
+  const pinnedUnit =
+    parsedPin && activeVariantId && pinnedVariantId !== activeVariantId
+      ? unitById[parsedPin.unitId] || null
+      : null;
+  const pinnedWargearIdx =
+    pinnedUnit && parsedPin && parsedPin.wargearIdx >= 0 && parsedPin.wargearIdx < pinnedUnit.wargear.length
+      ? parsedPin.wargearIdx
+      : -1;
+  const pinnedActiveVariantId = pinnedUnit ? makeVariantId(pinnedUnit.id, pinnedWargearIdx) : null;
 
   const directDuel = useMemo(() => {
     if (!unit || !pinnedUnit) return null;
-    const costA = computeEffectiveCost(unit, settings);
-    const costB = computeEffectiveCost(pinnedUnit, settings);
+    const costA = computeEffectiveCost(unit, settings, activeWargearIdx);
+    const costB = computeEffectiveCost(pinnedUnit, settings, pinnedWargearIdx);
     const plan = planDuel(unit, pinnedUnit, settings, costA, costB);
     if (!plan) return null;
-    return simulateDuel(unit, pinnedUnit, plan, settings);
-  }, [unit, pinnedUnit, settings]);
+    return simulateDuel(unit, pinnedUnit, plan, settings, {
+      wargearA: activeWargearIdx,
+      wargearB: pinnedWargearIdx,
+    });
+  }, [unit, pinnedUnit, activeWargearIdx, pinnedWargearIdx, settings]);
 
-  if (!unit) return null;
+  if (!unit || !activeVariantId) return null;
 
-  const sum = summaries[unit.id];
-  const pinnedSum = pinnedUnit ? summaries[pinnedUnit.id] : null;
+  const sum = summaries[activeVariantId] || summaries[unit.id];
+  const pinnedSum = pinnedActiveVariantId ? summaries[pinnedActiveVariantId] || summaries[pinnedUnit!.id] : null;
   const fm = FACTIONS[unit.faction];
   const ts = TIER_STYLE[sum?.tier || 'C'];
-  const isPinned = pinnedUnitId === unit.id;
+  const isPinned = pinnedVariantId === activeVariantId;
+  const activeWg = activeWargearIdx >= 0 ? unit.wargear[activeWargearIdx] : null;
+  const eff = getEffectiveUnitProfile(unit, settings, activeWargearIdx);
+  const pinnedEff = pinnedUnit ? getEffectiveUnitProfile(pinnedUnit, settings, pinnedWargearIdx) : null;
 
   const sortedUsages = USAGE_KEYS.slice().sort(
     (a, b) => (sum?.usagePct[b] || 0) - (sum?.usagePct[a] || 0)
@@ -92,8 +122,10 @@ export function UnitDetailDrawer({
   const topUsages = sortedUsages.slice(0, 3);
   const otherUsages = sortedUsages.slice(3);
 
-  const baseCost = computeBaseCost(unit, settings);
-  const ehp = computeEffectiveHp(unit, settings);
+  const baseCost = computeBaseCost(unit, settings, activeWargearIdx);
+  const ehp = computeEffectiveHp(unit, settings, activeWargearIdx);
+  const bestForThisUnit = bestVariantByUnit[unit.id] || unit.id;
+  const appliedTechs = FACTION_TECHS.filter((t) => eff.techMods.appliedTechIds.includes(t.id));
 
   return (
     <aside
@@ -132,13 +164,20 @@ export function UnitDetailDrawer({
               <p className="mt-0.5 text-xs text-stone-400">
                 {labelArmour(unit.armourType, lang)} · {unit.models} {lang === 'fr' ? 'fig.' : 'mod.'} · {unit.tierBuilding || 'Base'}
               </p>
+              {activeWg && (
+                <div className="mt-1">
+                  <span className="inline-block rounded-xs border border-[#5A4728] bg-[#1F190E] px-1.5 py-0.5 text-[10px] font-semibold text-[#F0CA73]">
+                    {activeWg.name}
+                  </span>
+                </div>
+              )}
             </div>
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
-              onClick={() => onTogglePin(unit.id)}
+              onClick={() => onTogglePin(activeVariantId)}
               title={isPinned ? c.unpinUnit : c.pinUnit}
               className={`p-2 rounded-sm border text-xs transition-colors cursor-pointer ${
                 isPinned
@@ -162,7 +201,7 @@ export function UnitDetailDrawer({
         {/* Action Button to Duel Lab */}
         <button
           type="button"
-          onClick={() => onTestInDuelLab(unit.id, pinnedUnit?.id)}
+          onClick={() => onTestInDuelLab(unit.id, activeWargearIdx, pinnedUnit?.id, pinnedWargearIdx)}
           className="dow-chamfer-sm mt-3 w-full flex items-center justify-center gap-2 border border-[#8C1D18] bg-gradient-to-r from-[#6E1714]/70 via-[#8C1D18]/80 to-[#6E1714]/70 py-1.5 text-xs font-semibold text-[#F5DA9A] hover:brightness-110 transition-all cursor-pointer"
         >
           <Swords className="w-3.5 h-3.5" />
@@ -180,11 +219,14 @@ export function UnitDetailDrawer({
                 <ArrowRightLeft className="w-3.5 h-3.5" />
                 <span>
                   {c.comparingTo} <strong>{pinnedUnit.name}</strong>
+                  {pinnedWargearIdx >= 0 && pinnedUnit.wargear[pinnedWargearIdx]
+                    ? ` (${pinnedUnit.wargear[pinnedWargearIdx].name})`
+                    : ''}
                 </span>
               </div>
               <button
                 type="button"
-                onClick={() => onTogglePin(pinnedUnit.id)}
+                onClick={() => pinnedActiveVariantId && onTogglePin(pinnedActiveVariantId)}
                 className="text-[11px] text-stone-300 hover:text-white underline cursor-pointer"
               >
                 {c.unpinUnit}
@@ -241,9 +283,9 @@ export function UnitDetailDrawer({
             </span>
             <div className="mt-0.5 flex items-baseline">
               <span className="font-mono-num text-base font-bold text-stone-100">
-                {unit.hp.toLocaleString()}
+                {eff.hp.toLocaleString()}
               </span>
-              {pinnedUnit && <DeltaTag val={unit.hp} refVal={pinnedUnit.hp} />}
+              {pinnedEff && <DeltaTag val={eff.hp} refVal={pinnedEff.hp} />}
             </div>
           </div>
 
@@ -253,8 +295,8 @@ export function UnitDetailDrawer({
               {lang === 'fr' ? 'Armure' : 'Armour'}
             </span>
             <div className="mt-0.5 flex items-baseline">
-              <span className="font-mono-num text-base font-bold text-stone-100">{unit.armour}</span>
-              {pinnedUnit && <DeltaTag val={unit.armour} refVal={pinnedUnit.armour} />}
+              <span className="font-mono-num text-base font-bold text-stone-100">{eff.armour}</span>
+              {pinnedEff && <DeltaTag val={eff.armour} refVal={pinnedEff.armour} />}
             </div>
           </div>
         </div>
@@ -268,21 +310,21 @@ export function UnitDetailDrawer({
             <div className="flex justify-between py-2">
               <span className="text-stone-400">{c.productionCost}</span>
               <span className="inline-flex items-center gap-2 font-mono-num text-stone-200">
-                {unit.dom > 0 ? (
+                {eff.dom > 0 ? (
                   <span className="inline-flex items-center gap-1">
                     <ResourceIcon kind="dom" className="w-3.5 h-3.5" />
-                    {unit.dom} Dominion
+                    {eff.dom} Dominion
                   </span>
                 ) : (
                   <>
                     <span className="inline-flex items-center gap-1">
                       <ResourceIcon kind="req" className="w-3.5 h-3.5" />
-                      {unit.req}
+                      {eff.req}
                     </span>
-                    {unit.pow > 0 && (
+                    {eff.pow > 0 && (
                       <span className="inline-flex items-center gap-1">
                         <ResourceIcon kind="pow" className="w-3.5 h-3.5" />
-                        {unit.pow}
+                        {eff.pow}
                       </span>
                     )}
                   </>
@@ -415,7 +457,7 @@ export function UnitDetailDrawer({
                         {i > 0 && ', '}
                         <button
                           type="button"
-                          onClick={() => onSelectUnit(b.id)}
+                          onClick={() => onSelectVariant(bestVariantByUnit[b.id] || b.id)}
                           className="hover:text-[#F0CA73] underline decoration-stone-600 cursor-pointer"
                         >
                           {unitById[b.id]?.name || b.id}
@@ -435,7 +477,7 @@ export function UnitDetailDrawer({
                         {i > 0 && ', '}
                         <button
                           type="button"
-                          onClick={() => onSelectUnit(w.id)}
+                          onClick={() => onSelectVariant(bestVariantByUnit[w.id] || w.id)}
                           className="hover:text-[#F0CA73] underline decoration-stone-600 cursor-pointer"
                         >
                           {unitById[w.id]?.name || w.id}
@@ -452,37 +494,148 @@ export function UnitDetailDrawer({
           </section>
         )}
 
-        {/* Wargear Upgrades */}
+        {/* Wargear Upgrades — Interactive Selector */}
         {unit.wargear.length > 0 && (
           <section className="space-y-2">
             <h3 className="font-display text-sm font-bold tracking-wider uppercase text-[#E2BC6B]">
               {c.wargearTitle} ({unit.wargear.length})
             </h3>
+            <div className="divide-y divide-[#232833] rounded-sm border border-[#272D38] bg-[#141822]">
+              {/* Base loadout row */}
+              {(() => {
+                const baseSum = summaries[unit.id];
+                const isSelected = activeWargearIdx === -1;
+                const isBest = bestForThisUnit === unit.id && settings.wargearMode !== 'base';
+                return (
+                  <button
+                    type="button"
+                    onClick={() => onSelectVariant(unit.id)}
+                    className={`w-full px-3 py-2 flex items-center justify-between gap-2 text-left transition-colors cursor-pointer ${
+                      isSelected ? 'bg-[#C99B3B]/15' : 'hover:bg-[#191F2B]'
+                    }`}
+                  >
+                    <span className="flex items-center gap-1.5 min-w-0">
+                      <span className={`font-medium truncate ${isSelected ? 'text-[#F0CA73]' : 'text-stone-200'}`}>
+                        {lang === 'fr' ? 'Équipement de base' : 'Default loadout'}
+                      </span>
+                      {isBest && (
+                        <span className="rounded-xs border border-[#5A4728] bg-[#1F190E] px-1 py-0.5 text-[10px] font-semibold text-[#F0CA73] shrink-0">
+                          ★ {c.bestLoadoutBadge}
+                        </span>
+                      )}
+                    </span>
+                    {baseSum && (
+                      <span className="font-mono-num text-[11px] font-semibold text-stone-300 shrink-0">
+                        {baseSum.tier} · {Math.round(baseSum.winRate * 100)}%
+                      </span>
+                    )}
+                  </button>
+                );
+              })()}
+
+              {unit.wargear.map((wg, idx) => {
+                const simulatable = hasSimulatableWargearStats(wg);
+                const vid = makeVariantId(unit.id, idx);
+                const wgSum = summaries[vid];
+                const isSelected = activeWargearIdx === idx;
+                const isBest = bestForThisUnit === vid && settings.wargearMode !== 'base';
+                const inner = (
+                  <>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5">
+                        <span className={`font-medium truncate ${isSelected ? 'text-[#F0CA73]' : 'text-stone-200'}`}>
+                          {wg.name}
+                        </span>
+                        {isBest && (
+                          <span className="rounded-xs border border-[#5A4728] bg-[#1F190E] px-1 py-0.5 text-[10px] font-semibold text-[#F0CA73] shrink-0">
+                            ★ {c.bestLoadoutBadge}
+                          </span>
+                        )}
+                        {!simulatable && (
+                          <span className="rounded-xs border border-[#2D3340] bg-[#10141C] px-1 py-0.5 text-[10px] text-stone-400 shrink-0">
+                            {c.abilityOnlyTag}
+                          </span>
+                        )}
+                      </div>
+                      <div className="mt-0.5 inline-flex items-center gap-1.5 font-mono-num text-[11px] text-stone-400">
+                        {wg.req > 0 && (
+                          <span className="inline-flex items-center gap-0.5">
+                            <ResourceIcon kind="req" className="w-3 h-3" />
+                            {wg.req}
+                          </span>
+                        )}
+                        {wg.pow > 0 && (
+                          <span className="inline-flex items-center gap-0.5">
+                            <ResourceIcon kind="pow" className="w-3 h-3" />
+                            {wg.pow}
+                          </span>
+                        )}
+                        {wg.dom > 0 && (
+                          <span className="inline-flex items-center gap-0.5">
+                            <ResourceIcon kind="dom" className="w-3 h-3" />
+                            {wg.dom}
+                          </span>
+                        )}
+                        {wg.hpBonus > 0 ? ` · +${wg.hpBonus} PV` : ''}
+                        {wg.armBonus > 0 ? ` · +${wg.armBonus} Arm.` : ''}
+                      </div>
+                    </div>
+                    {simulatable && wgSum && (
+                      <span className="font-mono-num text-[11px] font-bold text-[#F0CA73] shrink-0">
+                        {wgSum.tier} · {Math.round(wgSum.winRate * 100)}%
+                      </span>
+                    )}
+                  </>
+                );
+
+                if (simulatable) {
+                  return (
+                    <button
+                      key={wg.name}
+                      type="button"
+                      onClick={() => onSelectVariant(vid)}
+                      className={`w-full px-3 py-2 flex items-center justify-between gap-2 text-left cursor-pointer transition-colors ${
+                        isSelected ? 'bg-[#C99B3B]/15' : 'hover:bg-[#191F2B]'
+                      }`}
+                    >
+                      {inner}
+                    </button>
+                  );
+                }
+
+                return (
+                  <div
+                    key={wg.name}
+                    className="w-full px-3 py-2 flex items-center justify-between gap-2 text-left opacity-75"
+                  >
+                    {inner}
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        {/* Active Faction Research Techs affecting this unit */}
+        {appliedTechs.length > 0 && (
+          <section className="space-y-2">
+            <h3 className="font-display text-sm font-bold tracking-wider uppercase text-[#E2BC6B]">
+              {lang === 'fr' ? 'Technologies de faction actives' : 'Active Faction Research'}
+            </h3>
             <div className="divide-y divide-[#232833] rounded-sm border border-[#272D38] bg-[#141822] px-3">
-              {unit.wargear.map((wg) => (
-                <div key={wg.name} className="py-2 flex items-center justify-between gap-2">
-                  <span className="text-stone-200 font-medium">{wg.name}</span>
-                  <span className="inline-flex items-center gap-1.5 font-mono-num text-[#F0CA73]/90 shrink-0">
-                    {wg.req > 0 && (
-                      <span className="inline-flex items-center gap-0.5">
-                        <ResourceIcon kind="req" className="w-3 h-3" />
-                        {wg.req}
-                      </span>
-                    )}
-                    {wg.pow > 0 && (
-                      <span className="inline-flex items-center gap-0.5">
-                        <ResourceIcon kind="pow" className="w-3 h-3" />
-                        {wg.pow}
-                      </span>
-                    )}
-                    {wg.dom > 0 && (
-                      <span className="inline-flex items-center gap-0.5">
-                        <ResourceIcon kind="dom" className="w-3 h-3" />
-                        {wg.dom}
-                      </span>
-                    )}
-                    {wg.hpBonus > 0 ? ` · +${wg.hpBonus} PV` : ''}
-                  </span>
+              {appliedTechs.map((tech) => (
+                <div key={tech.id} className="py-2 space-y-0.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-stone-100">
+                      {lang === 'fr' ? tech.nameFr : tech.nameEn}
+                    </span>
+                    <span className="font-mono-num text-[11px] text-stone-400">
+                      {tech.building} · {tech.researchTimeSec}s
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-emerald-300/90">
+                    {lang === 'fr' ? tech.descFr : tech.descEn}
+                  </p>
                 </div>
               ))}
             </div>
@@ -555,19 +708,21 @@ export function UnitDetailDrawer({
               <span className="text-stone-400">EHP ({lang === 'fr' ? 'Encaissement effectif' : 'Effective HP'})</span>
               <span className="font-mono-num text-stone-200">
                 {ehp.toLocaleString()}
-                {pinnedUnit && <DeltaTag val={ehp} refVal={computeEffectiveHp(pinnedUnit, settings)} />}
+                {pinnedUnit && (
+                  <DeltaTag val={ehp} refVal={computeEffectiveHp(pinnedUnit, settings, pinnedWargearIdx)} />
+                )}
               </span>
             </div>
             <div className="flex justify-between py-1.5">
               <span className="text-stone-400">{lang === 'fr' ? 'DPS Tir / Mêlée' : 'Ranged / Melee DPS'}</span>
               <span className="font-mono-num text-stone-200">
-                {Math.round(unit.rangedDps)} / {Math.round(unit.meleeDps)}
+                {Math.round(eff.rangedDps)} / {Math.round(eff.meleeDps)}
               </span>
             </div>
             <div className="flex justify-between py-1.5">
               <span className="text-stone-400">{lang === 'fr' ? 'Portée / Vitesse' : 'Range / Speed'}</span>
               <span className="font-mono-num text-stone-200">
-                {unit.range} / {unit.speed}
+                {eff.range} / {unit.speed}
               </span>
             </div>
             <div className="flex justify-between py-1.5">

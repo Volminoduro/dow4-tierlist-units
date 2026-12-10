@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { ArrowLeftRight, Shield, Swords } from 'lucide-react';
 import { FACTIONS, FACTION_ORDER, labelArmour } from '../data/dow4Metadata';
-import { computeEffectiveCost, planDuel, simulateDuel } from '../sim/dow4Sim';
+import { computeEffectiveCost, getEffectiveUnitProfile, hasSimulatableWargearStats, planDuel, simulateDuel } from '../sim/dow4Sim';
 import type { Dow4Unit, Lang, SimSettings } from '../types/dow4';
 import { ResourceIcon, RoleIcon, UnitPortrait } from './RoleIcon';
 
@@ -10,7 +10,9 @@ interface DuelLabViewProps {
   units: Dow4Unit[];
   settings: SimSettings;
   initialUnitAId?: string | null;
+  initialWargearA?: number;
   initialUnitBId?: string | null;
+  initialWargearB?: number;
 }
 
 type LabScaleMode = 'cost' | 'pop' | '1v1';
@@ -21,15 +23,17 @@ export function DuelLabView({
   units,
   settings,
   initialUnitAId,
+  initialWargearA,
   initialUnitBId,
+  initialWargearB,
 }: DuelLabViewProps) {
   const defaultA = initialUnitAId || units.find((u) => u.name === 'Terminator Squad')?.id || units[0]?.id;
   const defaultB = initialUnitBId || units.find((u) => u.name === 'Meganobz')?.id || units[1]?.id;
 
   const [unitAId, setUnitAId] = useState<string>(defaultA);
   const [unitBId, setUnitBId] = useState<string>(defaultB);
-  const [wargearA, setWargearA] = useState<number>(-1);
-  const [wargearB, setWargearB] = useState<number>(-1);
+  const [wargearA, setWargearA] = useState<number>(initialWargearA ?? -1);
+  const [wargearB, setWargearB] = useState<number>(initialWargearB ?? -1);
   const [scaleMode, setScaleMode] = useState<LabScaleMode>(settings.mode === 'pop' ? 'pop' : 'cost');
   const [stratA, setStratA] = useState<StratChoice>('auto');
   const [stratB, setStratB] = useState<StratChoice>('auto');
@@ -113,6 +117,8 @@ export function DuelLabView({
   const { res, costA, costB } = simResult;
   const fmA = FACTIONS[unitA.faction];
   const fmB = FACTIONS[unitB.faction];
+  const effA = getEffectiveUnitProfile(unitA, settings, wargearA);
+  const effB = getEffectiveUnitProfile(unitB, settings, wargearB);
 
   return (
     <div className="space-y-5">
@@ -138,7 +144,7 @@ export function DuelLabView({
                 </span>
                 <span className="inline-flex items-center gap-1 font-mono-num text-xs text-stone-400">
                   <ResourceIcon kind="req" className="w-3.5 h-3.5" />
-                  {costA} · {labelArmour(unitA.armourType, lang, true)} · Arm. {unitA.armour}
+                  {costA} · {labelArmour(unitA.armourType, lang, true)} · Arm. {effA.armour}
                 </span>
               </div>
 
@@ -179,7 +185,7 @@ export function DuelLabView({
                 <option value={-1}>{lang === 'fr' ? 'Équipement de base' : 'Default loadout'}</option>
                 {unitA.wargear.map((wg, idx) => (
                   <option key={wg.name} value={idx}>
-                    {wg.name} (+{wg.req + wg.pow * settings.powerWeight + wg.dom * settings.dominionWeight})
+                    {wg.name} (+{wg.req + wg.pow * settings.powerWeight + wg.dom * settings.dominionWeight}){hasSimulatableWargearStats(wg) ? '' : lang === 'fr' ? ' · Capacité' : ' · Ability'}
                   </option>
                 ))}
               </select>
@@ -255,7 +261,7 @@ export function DuelLabView({
                 </span>
                 <span className="inline-flex items-center gap-1 font-mono-num text-xs text-stone-400">
                   <ResourceIcon kind="req" className="w-3.5 h-3.5" />
-                  {costB} · {labelArmour(unitB.armourType, lang, true)} · Arm. {unitB.armour}
+                  {costB} · {labelArmour(unitB.armourType, lang, true)} · Arm. {effB.armour}
                 </span>
               </div>
 
@@ -296,7 +302,7 @@ export function DuelLabView({
                 <option value={-1}>{lang === 'fr' ? 'Équipement de base' : 'Default loadout'}</option>
                 {unitB.wargear.map((wg, idx) => (
                   <option key={wg.name} value={idx}>
-                    {wg.name} (+{wg.req + wg.pow * settings.powerWeight + wg.dom * settings.dominionWeight})
+                    {wg.name} (+{wg.req + wg.pow * settings.powerWeight + wg.dom * settings.dominionWeight}){hasSimulatableWargearStats(wg) ? '' : lang === 'fr' ? ' · Capacité' : ' · Ability'}
                   </option>
                 ))}
               </select>

@@ -94,7 +94,10 @@ export interface Dow4Unit {
 
 export interface SimSettings {
   mode: DuelMode;
+  wargearMode: WargearDisplayMode; // 'base' | 'best' | 'all'
   necronPopFallback: boolean; // En mode coût égal, bascule sur la population pour les duels Nécron vs autres factions
+  useFactionTechs: boolean;   // Active les technologies d'amélioration de faction (recherches de bâtiment)
+  disabledTechIds: string[];  // IDs de technologies désactivées individuellement
   powerWeight: number;      // Requisition per 1 Power (default 15)
   dominionWeight: number;   // Requisition per 1 Dominion (default 20)
   upkeepMinutes: number;    // Upkeep horizon in minutes (default 0)
@@ -114,7 +117,10 @@ export interface DuelOpponentResult {
 }
 
 export interface UnitDuelSummary {
+  variantId: string;
   unitId: string;
+  wargearIdx: number;
+  wargearName: string | null;
   effectiveCost: number;
   popSlots: number;
   winRate: number;
@@ -164,6 +170,62 @@ export interface UnitLoadout {
   unitId: string;
   /** Index dans unit.wargear, ou -1 pour l'équipement de base */
   wargearIdx: number;
+}
+
+export interface UnitVariant {
+  /** Clé unique : unit.id (base) ou `${unit.id}::wg${wargearIdx}` */
+  variantId: string;
+  unit: Dow4Unit;
+  wargearIdx: number;
+  wargearName: string | null;
+  effectiveHp: number;
+  effectiveArmour: number;
+  effectiveRangedDps: number;
+  effectiveMeleeDps: number;
+  effectiveReq: number;
+  effectivePow: number;
+  effectiveDom: number;
+  isBestForUnit?: boolean;
+}
+
+/* ---------- Technologies d'amélioration de faction (recherches de bâtiment) ---------- */
+
+export interface FactionTechEffect {
+  /** Slugs des unités ciblées (si omis, filtre sur armourTypes ou toute la faction) */
+  unitSlugs?: string[];
+  armourTypes?: ArmourType[];
+  hpBonus?: number;
+  hpMult?: number;
+  armBonus?: number;
+  invSaveBonus?: number;
+  rangedDpsMult?: number;
+  meleeDpsMult?: number;
+  regenHpSecBonus?: number;
+}
+
+export interface FactionTech {
+  id: string;
+  faction: FactionId;
+  nameFr: string;
+  nameEn: string;
+  building: string;
+  /** Dans DoW4, les recherches coûtent 0 ressource et uniquement du temps */
+  researchTimeSec: number;
+  descFr: string;
+  descEn: string;
+  verified: boolean;
+  effects: FactionTechEffect[];
+}
+
+export interface ResolvedTechMods {
+  hpBonus: number;
+  hpMult: number;
+  armBonus: number;
+  invSaveBonus: number;
+  rangedDpsMult: number;
+  meleeDpsMult: number;
+  regenHpSecBonus: number;
+  appliedTechIds: string[];
 }
 
 /* ---------- Compositions d'armée & Classement Elo ---------- */
