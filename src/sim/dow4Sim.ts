@@ -203,13 +203,35 @@ export function computeEffectiveHp(u: Dow4Unit, s: SimSettings, wargearIdx = -1)
   return Math.round((eff.hp + aocBonus + regenBonus) * invFactor * meleeMult);
 }
 
+function computeBaseRangedSplashMult(atk: Dow4Unit, aliveEnemyModels: number): number {
+  if (aliveEnemyModels <= 1) return 1;
+  let totalDps = 0;
+  let weightedSplash = 0;
+  for (const w of atk.weapons) {
+    if (w.dps <= 0 || w.isAbility || w.kind === 'melee' || w.range <= MELEE_RANGE) continue;
+    let splashMult = 1;
+    if (w.perModelHit) {
+      const cov = Math.min(0.65, Math.max(0.2, w.splashRadius / 40));
+      splashMult = Math.min(7, 1 + (aliveEnemyModels - 1) * cov);
+    } else if (w.hasBlast) {
+      const blastCov = Math.min(1, Math.max(0.25, w.splashRadius / 10));
+      splashMult = 1 + Math.min(1.6, (aliveEnemyModels - 1) * 0.18 * blastCov);
+    }
+    totalDps += w.dps;
+    weightedSplash += w.dps * splashMult;
+  }
+  return totalDps > 0 ? weightedSplash / totalDps : 1;
+}
+
 /**
  * Calcule le DPS soutenu d'une escouade complète contre une cible à une distance et un état donnés.
  * Règles Dawn of War IV :
  * - Armure : max(0.10, 1 - max(0, armure - PA) * 0.08)
  * - Sauvegarde invulnérable : max(0.10, meleeMod * min(armourMult, 1 - invSave))
  * - Spécialiste mêlée : ×0.7 dégâts subis au corps à corps
- * - Tir en mouvement, tir dans une mêlée, couvert d'infanterie, armes de zone/blast
+ * - En mêlée : les unités disposant d'armes de mêlée combattent au corps à corps ;
+ *   les véhicules/marcheurs purement tir (sans arme de mêlée) continuent de tirer.
+ * - Tir en mouvement, couvert d'infanterie, armes de zone/blast
  * - Équipement (wargear) et technologies d'amélioration de faction
  */
 export function squadDpsVs(
@@ -237,22 +259,33 @@ export function squadDpsVs(
   let total = 0;
 
   // Si un équipement remplace les grilles de DPS, utiliser directement ces valeurs
+  // avec exactement la même règle mêlée/tir et zone/blast que le profil de base.
   if (atkWg && (atkWg.rangedByArmour || atkWg.meleeByArmour)) {
     const rGrid = atkWg.rangedByArmour || (dropsRangedWeapon(atkWg) ? null : atk.rangedByArmour);
     const mGrid = atkWg.meleeByArmour || atk.meleeByArmour;
+    const hasMeleeGrid = Boolean(mGrid && mGrid.some((v) => v > 0));
     const effRange = atkWg.rangedByArmour && atk.range <= MELEE_RANGE ? 35 : Math.max(MELEE_RANGE, atk.range);
 
-    if (!inMelee && rGrid && dist <= effRange) {
+    if (rGrid && dist <= effRange && (!inMelee || !hasMeleeGrid)) {
       let base = (rGrid[defArmour] ?? 0) * atkTech.rangedDpsMult;
-      if (atkMoving) base *= 0.7;
+      if (atkMoving && !inMelee) base *= 0.7;
       if (defInvSave > 0) {
         const approxSaveFactor = Math.min(1, (1 - defInvSave) / Math.max(0.1, 1 - Math.max(0, defArmour - 3) * 0.08));
         base *= Math.min(1, approxSaveFactor);
       }
-      if (defInCover) base *= 0.65;
+      if (defInCover && !inMelee) base *= 0.65;
+      if (aliveEnemyModels > 1) {
+        if (isSquadSizeWargear(atkWg)) {
+          base *= computeBaseRangedSplashMult(atk, aliveEnemyModels);
+        } else if (/(flamer|burna|skorcha)/i.test(atkWg.name)) {
+          base *= Math.min(5, 1 + (aliveEnemyModels - 1) * 0.45);
+        } else if (/(killkannon|belleros|plasma culverin|thump gun|rokkit|missile|grenade|stikkbomb)/i.test(atkWg.name)) {
+          base *= 1 + Math.min(1.4, (aliveEnemyModels - 1) * 0.16);
+        }
+      }
       total += base;
     }
-    if (inMelee && mGrid) {
+    if (inMelee && hasMeleeGrid && mGrid) {
       let base = (mGrid[defArmour] ?? 0) * atkTech.meleeDpsMult;
       if (def.meleeSpecialist) base *= 0.7;
       if (defInvSave > 0) {
@@ -263,6 +296,10 @@ export function squadDpsVs(
     }
     return total;
   }
+
+  const hasMeleeWeapon = atk.weapons.some(
+    (w) => w.dps > 0 && !w.isAbility && (w.kind === 'melee' || w.range <= MELEE_RANGE)
+  );
 
   // Détecte les armes à modes de tir alternatifs (même nom, portée ou PA distinctes — ex. Heat Ray du Triarch Stalker)
   const altModeBest = new Map<string, number>();
@@ -280,6 +317,7 @@ export function squadDpsVs(
     if (w.dps <= 0 || w.isAbility) continue;
     const isMeleeWep = w.kind === 'melee' || w.range <= MELEE_RANGE;
     if (isMeleeWep && !inMelee) continue;
+    if (!isMeleeWep && inMelee && hasMeleeWeapon) continue;
     if (!isMeleeWep && dist > Math.max(MELEE_RANGE, w.range)) continue;
 
     const armourMult = Math.max(0, 1 - Math.max(0, defArmour - Math.max(0, w.pen)) * 0.08);
@@ -287,8 +325,7 @@ export function squadDpsVs(
     const sustainedFactor = Math.max(0.1, meleeMod * Math.min(armourMult, 1 - defInvSave));
     const targetEff = w.mults[def.armourType] ?? 1;
     const hitChance = w.hitChance ? w.hitChance[def.size] : 1;
-    const movMult = atkMoving ? w.movingMult : 1;
-    const meleeShootMult = !isMeleeWep && inMelee ? w.shootIntoMeleeMult : 1;
+    const movMult = atkMoving && !inMelee ? w.movingMult : 1;
     const coverMult = !isMeleeWep && defInCover && !inMelee ? (w.hasBlast ? 0.5 : 0.65) : 1;
     const techMult = isMeleeWep ? atkTech.meleeDpsMult : atkTech.rangedDpsMult;
 
@@ -303,7 +340,7 @@ export function squadDpsVs(
     }
 
     const wepDps =
-      w.dps * techMult * sustainedFactor * targetEff * hitChance * movMult * meleeShootMult * coverMult * splashMult;
+      w.dps * techMult * sustainedFactor * targetEff * hitChance * movMult * coverMult * splashMult;
     if (!isMeleeWep && altModeNames.has(w.name)) {
       const cur = altModeBest.get(w.name) ?? 0;
       if (wepDps > cur) altModeBest.set(w.name, wepDps);

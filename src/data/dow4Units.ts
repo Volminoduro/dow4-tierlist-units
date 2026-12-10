@@ -3273,7 +3273,7 @@ export const DOW4_UNITS: Dow4Unit[] = [
                                               ]
                         },
                         {
-                            "name":  "Mobbin\u0027 Up I",
+                            "name":  "Mobbin' Up I",
                             "req":  70,
                             "pow":  0,
                             "dom":  0,
@@ -3307,37 +3307,37 @@ export const DOW4_UNITS: Dow4Unit[] = [
                                               ]
                         },
                         {
-                            "name":  "Mobbin\u0027 Up II",
-                            "req":  70,
+                            "name":  "Mobbin' Up II",
+                            "req":  140,
                             "pow":  0,
                             "dom":  0,
-                            "hpBonus":  1500,
+                            "hpBonus":  3000,
                             "armBonus":  0,
                             "rangedByArmour":  [
-                                                   24.5,
-                                                   24.5,
-                                                   22.5,
-                                                   20.6,
-                                                   18.6,
-                                                   16.7,
-                                                   14.7,
-                                                   12.7,
-                                                   10.8,
-                                                   8.8,
-                                                   6.9
+                                                   32.6,
+                                                   32.6,
+                                                   30,
+                                                   27.4,
+                                                   24.8,
+                                                   22.2,
+                                                   19.6,
+                                                   17,
+                                                   14.4,
+                                                   11.8,
+                                                   9.2
                                                ],
                             "meleeByArmour":  [
-                                                  75,
-                                                  75,
-                                                  75,
-                                                  69,
-                                                  63,
-                                                  57,
-                                                  51,
-                                                  45,
-                                                  39,
-                                                  33,
-                                                  27
+                                                  100,
+                                                  100,
+                                                  100,
+                                                  92,
+                                                  84,
+                                                  76,
+                                                  68,
+                                                  60,
+                                                  52,
+                                                  44,
+                                                  36
                                               ]
                         }
                     ]
@@ -3468,7 +3468,7 @@ export const DOW4_UNITS: Dow4Unit[] = [
                     ],
         "wargear":  [
                         {
-                            "name":  "\u0027Uge Beastchoppa/Big Slugga",
+                            "name":  "'Uge Beastchoppa/Big Slugga",
                             "req":  200,
                             "pow":  10,
                             "dom":  0,
@@ -3681,7 +3681,7 @@ export const DOW4_UNITS: Dow4Unit[] = [
                                       }
                         },
                         {
-                            "name":  "\u0027Ere We Go!",
+                            "name":  "'Ere We Go!",
                             "kind":  "charge",
                             "count":  1,
                             "pen":  0,
@@ -3701,7 +3701,7 @@ export const DOW4_UNITS: Dow4Unit[] = [
                                       }
                         },
                         {
-                            "name":  "\u0027Ere We Go!",
+                            "name":  "'Ere We Go!",
                             "kind":  "charge",
                             "count":  1,
                             "pen":  0,
@@ -3865,7 +3865,7 @@ export const DOW4_UNITS: Dow4Unit[] = [
                             "meleeByArmour":  null
                         },
                         {
-                            "name":  "\u0027Ere We Go!",
+                            "name":  "'Ere We Go!",
                             "req":  150,
                             "pow":  0,
                             "dom":  0,
@@ -4489,7 +4489,7 @@ export const DOW4_UNITS: Dow4Unit[] = [
                     ],
         "wargear":  [
                         {
-                            "name":  "Mobbin\u0027 Up I",
+                            "name":  "Mobbin' Up I",
                             "req":  80,
                             "pow":  5,
                             "dom":  0,
@@ -4640,7 +4640,7 @@ export const DOW4_UNITS: Dow4Unit[] = [
                     ],
         "wargear":  [
                         {
-                            "name":  "Mobbin\u0027 Up I",
+                            "name":  "Mobbin' Up I",
                             "req":  150,
                             "pow":  0,
                             "dom":  0,
@@ -4674,7 +4674,7 @@ export const DOW4_UNITS: Dow4Unit[] = [
                                               ]
                         },
                         {
-                            "name":  "Mobbin\u0027 Up II",
+                            "name":  "Mobbin' Up II",
                             "req":  250,
                             "pow":  0,
                             "dom":  0,
@@ -5395,7 +5395,7 @@ export const DOW4_UNITS: Dow4Unit[] = [
                                               ]
                         },
                         {
-                            "name":  "Mobbin\u0027 Up I",
+                            "name":  "Mobbin' Up I",
                             "req":  100,
                             "pow":  10,
                             "dom":  0,
@@ -5429,7 +5429,7 @@ export const DOW4_UNITS: Dow4Unit[] = [
                                               ]
                         },
                         {
-                            "name":  "Mobbin\u0027 Up II",
+                            "name":  "Mobbin' Up II",
                             "req":  200,
                             "pow":  20,
                             "dom":  0,
@@ -5760,7 +5760,7 @@ export const DOW4_UNITS: Dow4Unit[] = [
                                               ]
                         },
                         {
-                            "name":  "Mobbin\u0027 Up I",
+                            "name":  "Mobbin' Up I",
                             "req":  50,
                             "pow":  0,
                             "dom":  0,
@@ -5794,37 +5794,37 @@ export const DOW4_UNITS: Dow4Unit[] = [
                                               ]
                         },
                         {
-                            "name":  "Mobbin\u0027 Up II",
-                            "req":  50,
+                            "name":  "Mobbin' Up II",
+                            "req":  100,
                             "pow":  0,
                             "dom":  0,
-                            "hpBonus":  480,
+                            "hpBonus":  1080,
                             "armBonus":  0,
                             "rangedByArmour":  [
-                                                   29.4,
-                                                   29.4,
-                                                   27,
-                                                   24.7,
-                                                   22.3,
-                                                   20,
-                                                   17.6,
-                                                   15.3,
-                                                   12.9,
-                                                   10.6,
-                                                   8.2
+                                                   39.9,
+                                                   39.9,
+                                                   36.7,
+                                                   33.4,
+                                                   30.4,
+                                                   27.2,
+                                                   23.9,
+                                                   20.7,
+                                                   17.5,
+                                                   14.4,
+                                                   11.2
                                                ],
                             "meleeByArmour":  [
-                                                  35,
-                                                  32.2,
-                                                  29.4,
-                                                  26.6,
-                                                  23.8,
-                                                  21,
-                                                  18.2,
-                                                  15.4,
-                                                  12.6,
-                                                  9.8,
-                                                  7
+                                                  47.5,
+                                                  43.7,
+                                                  39.9,
+                                                  36.1,
+                                                  32.3,
+                                                  28.5,
+                                                  24.7,
+                                                  20.9,
+                                                  17.1,
+                                                  13.3,
+                                                  9.5
                                               ]
                         }
                     ]
@@ -6008,7 +6008,7 @@ export const DOW4_UNITS: Dow4Unit[] = [
                                               ]
                         },
                         {
-                            "name":  "Mobbin\u0027 Up I",
+                            "name":  "Mobbin' Up I",
                             "req":  50,
                             "pow":  0,
                             "dom":  0,
@@ -6042,37 +6042,37 @@ export const DOW4_UNITS: Dow4Unit[] = [
                                               ]
                         },
                         {
-                            "name":  "Mobbin\u0027 Up II",
-                            "req":  50,
+                            "name":  "Mobbin' Up II",
+                            "req":  100,
                             "pow":  0,
                             "dom":  0,
-                            "hpBonus":  560,
+                            "hpBonus":  1260,
                             "armBonus":  0,
                             "rangedByArmour":  [
-                                                   22.9,
-                                                   22.9,
-                                                   21,
-                                                   19.2,
-                                                   17.4,
-                                                   15.5,
+                                                   31,
+                                                   31,
+                                                   28.5,
+                                                   26,
+                                                   23.6,
+                                                   21.1,
+                                                   18.6,
+                                                   16.2,
                                                    13.7,
-                                                   11.9,
-                                                   10.1,
-                                                   8.2,
-                                                   6.4
+                                                   11.2,
+                                                   8.7
                                                ],
                             "meleeByArmour":  [
-                                                  40.1,
-                                                  40.1,
-                                                  36.9,
-                                                  33.7,
-                                                  30.5,
-                                                  27.3,
-                                                  24.1,
-                                                  20.9,
-                                                  17.7,
-                                                  14.4,
-                                                  11.2
+                                                  54.5,
+                                                  54.5,
+                                                  50.2,
+                                                  45.8,
+                                                  41.4,
+                                                  37,
+                                                  32.7,
+                                                  28.3,
+                                                  23.9,
+                                                  19.6,
+                                                  15.2
                                               ]
                         }
                     ]
@@ -6171,7 +6171,7 @@ export const DOW4_UNITS: Dow4Unit[] = [
                     ],
         "wargear":  [
                         {
-                            "name":  "Mobbin\u0027 Up I",
+                            "name":  "Mobbin' Up I",
                             "req":  90,
                             "pow":  5,
                             "dom":  0,
@@ -6193,7 +6193,7 @@ export const DOW4_UNITS: Dow4Unit[] = [
                                               ]
                         },
                         {
-                            "name":  "Mobbin\u0027 Up II",
+                            "name":  "Mobbin' Up II",
                             "req":  180,
                             "pow":  10,
                             "dom":  0,
@@ -6327,7 +6327,7 @@ export const DOW4_UNITS: Dow4Unit[] = [
                     ],
         "wargear":  [
                         {
-                            "name":  "Mobbin\u0027 Up I",
+                            "name":  "Mobbin' Up I",
                             "req":  50,
                             "pow":  0,
                             "dom":  0,
@@ -6361,37 +6361,37 @@ export const DOW4_UNITS: Dow4Unit[] = [
                                               ]
                         },
                         {
-                            "name":  "Mobbin\u0027 Up II",
-                            "req":  50,
+                            "name":  "Mobbin' Up II",
+                            "req":  100,
                             "pow":  0,
                             "dom":  0,
-                            "hpBonus":  1250,
+                            "hpBonus":  2500,
                             "armBonus":  0,
                             "rangedByArmour":  [
-                                                   12.2,
-                                                   12.2,
-                                                   11.3,
-                                                   10.3,
-                                                   9.3,
-                                                   8.3,
-                                                   7.3,
-                                                   6.4,
-                                                   5.4,
-                                                   4.4,
-                                                   3.4
+                                                   16.4,
+                                                   16.4,
+                                                   15,
+                                                   13.8,
+                                                   12.4,
+                                                   11.2,
+                                                   9.8,
+                                                   8.4,
+                                                   7.2,
+                                                   5.8,
+                                                   4.6
                                                ],
                             "meleeByArmour":  [
-                                                  67.5,
-                                                  67.5,
-                                                  67.5,
-                                                  67.5,
-                                                  62.1,
-                                                  56.7,
-                                                  51.3,
-                                                  45.9,
-                                                  40.5,
-                                                  35.1,
-                                                  29.7
+                                                  90,
+                                                  90,
+                                                  90,
+                                                  90,
+                                                  82.8,
+                                                  75.6,
+                                                  68.4,
+                                                  61.2,
+                                                  54,
+                                                  46.8,
+                                                  39.6
                                               ]
                         }
                     ]
@@ -6698,7 +6698,7 @@ export const DOW4_UNITS: Dow4Unit[] = [
                                               ]
                         },
                         {
-                            "name":  "Ded \u0027Ard Armour",
+                            "name":  "Ded 'Ard Armour",
                             "req":  200,
                             "pow":  0,
                             "dom":  0,
@@ -6708,7 +6708,7 @@ export const DOW4_UNITS: Dow4Unit[] = [
                             "meleeByArmour":  null
                         },
                         {
-                            "name":  "\u0027Ard as Nails",
+                            "name":  "'Ard as Nails",
                             "req":  100,
                             "pow":  10,
                             "dom":  0,
@@ -6728,7 +6728,7 @@ export const DOW4_UNITS: Dow4Unit[] = [
                             "meleeByArmour":  null
                         },
                         {
-                            "name":  "Kunnin\u0027 but Brutal",
+                            "name":  "Kunnin' but Brutal",
                             "req":  200,
                             "pow":  10,
                             "dom":  0,
@@ -6875,7 +6875,7 @@ export const DOW4_UNITS: Dow4Unit[] = [
     {
         "id":  "unit_nec_voiddragon_standard_default",
         "slug":  "c-tan-shard-of-the-void-dragon",
-        "name":  "C\u0027tan Shard of the Void Dragon",
+        "name":  "C'tan Shard of the Void Dragon",
         "faction":  "necrons",
         "kind":  "unit",
         "role":  "Flying Monster",
@@ -8632,34 +8632,34 @@ export const DOW4_UNITS: Dow4Unit[] = [
                             "name":  "Undying Legions II",
                             "req":  0,
                             "pow":  0,
-                            "dom":  4,
-                            "hpBonus":  1050,
+                            "dom":  8,
+                            "hpBonus":  2100,
                             "armBonus":  0,
                             "rangedByArmour":  [
-                                                   50,
-                                                   50,
-                                                   50,
-                                                   50,
-                                                   50,
-                                                   50,
-                                                   46,
-                                                   42,
-                                                   38,
-                                                   34,
-                                                   30
+                                                   66.6,
+                                                   66.6,
+                                                   66.6,
+                                                   66.6,
+                                                   66.6,
+                                                   66.6,
+                                                   61.4,
+                                                   56,
+                                                   50.6,
+                                                   45.4,
+                                                   40
                                                ],
                             "meleeByArmour":  [
-                                                  30,
-                                                  30,
-                                                  27.6,
-                                                  25.2,
-                                                  22.8,
-                                                  20.4,
-                                                  18,
-                                                  15.6,
-                                                  13.2,
-                                                  10.8,
-                                                  8.4
+                                                  40,
+                                                  40,
+                                                  36.8,
+                                                  33.6,
+                                                  30.4,
+                                                  27.2,
+                                                  24,
+                                                  20.8,
+                                                  17.6,
+                                                  14.4,
+                                                  11.2
                                               ]
                         }
                     ]
@@ -9817,23 +9817,23 @@ export const DOW4_UNITS: Dow4Unit[] = [
                         },
                         {
                             "name":  "Force Augmentation II",
-                            "req":  90,
-                            "pow":  5,
+                            "req":  180,
+                            "pow":  10,
                             "dom":  0,
-                            "hpBonus":  1100,
+                            "hpBonus":  2200,
                             "armBonus":  0,
                             "rangedByArmour":  [
-                                                   102,
-                                                   102,
-                                                   102,
-                                                   102,
-                                                   102,
-                                                   102,
-                                                   97.9,
-                                                   93.8,
-                                                   85.7,
-                                                   77.5,
-                                                   69.4
+                                                   136,
+                                                   136,
+                                                   136,
+                                                   136,
+                                                   136,
+                                                   136,
+                                                   130.6,
+                                                   125.2,
+                                                   114.2,
+                                                   103.4,
+                                                   92.4
                                                ],
                             "meleeByArmour":  null
                         }
@@ -11142,36 +11142,36 @@ export const DOW4_UNITS: Dow4Unit[] = [
                         },
                         {
                             "name":  "Force Augmentation II",
-                            "req":  70,
+                            "req":  140,
                             "pow":  0,
                             "dom":  0,
-                            "hpBonus":  550,
+                            "hpBonus":  1100,
                             "armBonus":  0,
                             "rangedByArmour":  [
-                                                   42.5,
-                                                   42.5,
-                                                   39.1,
-                                                   35.7,
-                                                   32.3,
-                                                   28.9,
-                                                   25.5,
-                                                   22.1,
-                                                   18.7,
-                                                   15.3,
-                                                   11.9
+                                                   56.6,
+                                                   56.6,
+                                                   52.2,
+                                                   47.6,
+                                                   43,
+                                                   38.6,
+                                                   34,
+                                                   29.4,
+                                                   25,
+                                                   20.4,
+                                                   15.8
                                                ],
                             "meleeByArmour":  [
-                                                  16.3,
-                                                  16.3,
-                                                  14.9,
-                                                  13.7,
-                                                  12.3,
-                                                  11,
-                                                  9.8,
-                                                  8.5,
-                                                  7.1,
-                                                  5.9,
-                                                  4.6
+                                                  21.6,
+                                                  21.6,
+                                                  20,
+                                                  18.2,
+                                                  16.4,
+                                                  14.8,
+                                                  13,
+                                                  11.2,
+                                                  9.6,
+                                                  7.8,
+                                                  6
                                               ]
                         }
                     ]
@@ -11351,36 +11351,36 @@ export const DOW4_UNITS: Dow4Unit[] = [
                         },
                         {
                             "name":  "Force Augmentation II",
-                            "req":  70,
+                            "req":  140,
                             "pow":  0,
                             "dom":  0,
-                            "hpBonus":  550,
+                            "hpBonus":  1100,
                             "armBonus":  0,
                             "rangedByArmour":  [
-                                                   37.5,
-                                                   37.5,
-                                                   34.5,
-                                                   31.5,
-                                                   28.5,
-                                                   25.5,
-                                                   22.5,
-                                                   19.5,
-                                                   16.5,
-                                                   13.5,
-                                                   10.5
+                                                   50,
+                                                   50,
+                                                   46,
+                                                   42,
+                                                   38,
+                                                   34,
+                                                   30,
+                                                   26,
+                                                   22,
+                                                   18,
+                                                   14
                                                ],
                             "meleeByArmour":  [
-                                                  18.8,
-                                                  18.8,
-                                                  17.3,
-                                                  15.8,
-                                                  14.2,
-                                                  12.7,
-                                                  11.3,
-                                                  9.8,
-                                                  8.2,
-                                                  6.8,
-                                                  5.3
+                                                  25,
+                                                  25,
+                                                  23,
+                                                  21,
+                                                  19,
+                                                  17,
+                                                  15,
+                                                  13,
+                                                  11,
+                                                  9,
+                                                  7
                                               ]
                         }
                     ]
