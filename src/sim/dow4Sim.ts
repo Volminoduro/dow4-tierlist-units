@@ -79,7 +79,18 @@ function dropsRangedWeapon(wg: Dow4Unit['wargear'][number]): boolean {
   return !wg.rangedByArmour && !!wg.meleeByArmour && /(shield|killsaw)/i.test(wg.name);
 }
 
+function isSquadSizeWargear(wg: Dow4Unit['wargear'][number]): boolean {
+  return /mobbin' up|undying legions|force augmentation|boss nob/i.test(wg.name);
+}
+
+export function computeAddedModels(u: Dow4Unit, wg: Dow4Unit['wargear'][number] | null): number {
+  if (!wg || !isSquadSizeWargear(wg) || u.models <= 1 || wg.hpBonus <= 0) return 0;
+  const baseHpPerModel = Math.max(1, u.hp / u.models);
+  return Math.max(1, Math.round(wg.hpBonus / baseHpPerModel));
+}
+
 export interface EffectiveUnitProfile {
+  models: number;
   hp: number;
   armour: number;
   invSave: number;
@@ -97,6 +108,7 @@ export function getEffectiveUnitProfile(u: Dow4Unit, s: SimSettings, wargearIdx 
   const wg = wargearIdx >= 0 && wargearIdx < u.wargear.length ? u.wargear[wargearIdx] : null;
   const tech = getUnitTechMods(u, s);
 
+  const models = u.models + computeAddedModels(u, wg);
   const hp = Math.round((u.hp + (wg ? wg.hpBonus : 0) + tech.hpBonus) * tech.hpMult);
   const armour = Math.max(0, Math.min(10, u.armour + (wg ? wg.armBonus : 0) + tech.armBonus));
   const invSave = Math.max(0, Math.min(0.9, u.invSave + tech.invSaveBonus));
@@ -122,6 +134,7 @@ export function getEffectiveUnitProfile(u: Dow4Unit, s: SimSettings, wargearIdx 
   meleeDps *= tech.meleeDpsMult;
 
   return {
+    models,
     hp,
     armour,
     invSave,
@@ -144,6 +157,7 @@ export function buildUnitVariant(u: Dow4Unit, s: SimSettings, wargearIdx = -1): 
     unit: u,
     wargearIdx: wg ? wargearIdx : -1,
     wargearName: wg ? wg.name : null,
+    effectiveModels: eff.models,
     effectiveHp: eff.hp,
     effectiveArmour: eff.armour,
     effectiveRangedDps: eff.rangedDps,
@@ -183,7 +197,7 @@ export function computeEffectiveCost(u: Dow4Unit, s: SimSettings, wargearIdx = -
 export function computeEffectiveHp(u: Dow4Unit, s: SimSettings, wargearIdx = -1): number {
   const eff = getEffectiveUnitProfile(u, s, wargearIdx);
   const aocBonus = s.useFactionPassives && u.aoc > 0 ? u.aoc * 0.65 : 0;
-  const regenBonus = s.useFactionPassives && u.regenModelSec && u.models > 1 ? (eff.hp / u.models) * 1.5 : 0;
+  const regenBonus = s.useFactionPassives && u.regenModelSec && eff.models > 1 ? (eff.hp / eff.models) * 1.5 : 0;
   const invFactor = 1 / Math.max(0.15, Math.min(1 - eff.invSave, 1 - eff.armour * 0.055));
   const meleeMult = u.meleeSpecialist ? 1.15 : 1;
   return Math.round((eff.hp + aocBonus + regenBonus) * invFactor * meleeMult);
@@ -408,11 +422,11 @@ export function simulateDuel(
   const baseHpA = effA.hp * plan.countA * plan.hpFactorA + aocA;
   const baseHpB = effB.hp * plan.countB * plan.hpFactorB + aocB;
 
-  const hpPerModelA = effA.hp / Math.max(1, a.models);
-  const hpPerModelB = effB.hp / Math.max(1, b.models);
+  const hpPerModelA = effA.hp / Math.max(1, effA.models);
+  const hpPerModelB = effB.hp / Math.max(1, effB.models);
 
-  const initModelsA = Math.max(1, Math.round(a.models * plan.countA));
-  const initModelsB = Math.max(1, Math.round(b.models * plan.countB));
+  const initModelsA = Math.max(1, Math.round(effA.models * plan.countA));
+  const initModelsB = Math.max(1, Math.round(effB.models * plan.countB));
 
   let hpA = baseHpA;
   let hpB = baseHpB;
@@ -479,8 +493,8 @@ export function simulateDuel(
     const activeCoverA = coverA && !movingA && !inMelee;
     const activeCoverB = coverB && !movingB && !inMelee;
 
-    const scaleA = a.models > 1 ? (aliveModelsA / initModelsA) * plan.countA : plan.countA;
-    const scaleB = b.models > 1 ? (aliveModelsB / initModelsB) * plan.countB : plan.countB;
+    const scaleA = effA.models > 1 ? (aliveModelsA / initModelsA) * plan.countA : plan.countA;
+    const scaleB = effB.models > 1 ? (aliveModelsB / initModelsB) * plan.countB : plan.countB;
 
     const meleeCapA = inMelee ? Math.min(scaleA, MELEE_SATURATION_CAP) : scaleA;
     const meleeCapB = inMelee ? Math.min(scaleB, MELEE_SATURATION_CAP) : scaleB;

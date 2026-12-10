@@ -403,7 +403,7 @@ export function TierListView({
                                 {v.effectiveArmour}
                               </span>
                               <span aria-hidden="true" className="mx-1 text-stone-600">·</span>
-                              <span className="font-mono-num">{u.models} {lang === 'fr' ? 'fig.' : 'mod.'}</span>
+                              <span className="font-mono-num">{v.effectiveModels} {lang === 'fr' ? 'fig.' : 'mod.'}</span>
                             </div>
                           </div>
 

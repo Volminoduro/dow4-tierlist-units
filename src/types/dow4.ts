@@ -188,6 +188,7 @@ export interface UnitVariant {
   unit: Dow4Unit;
   wargearIdx: number;
   wargearName: string | null;
+  effectiveModels: number;
   effectiveHp: number;
   effectiveArmour: number;
   effectiveRangedDps: number;

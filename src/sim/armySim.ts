@@ -234,6 +234,7 @@ interface SimFormation {
   baseHp: number;
   hp: number;
   hpPerModel: number;
+  effModels: number;
   initModels: number;
   isBackline: boolean;
   /** Position sur l'axe 1D du champ de bataille (Camp A part à -dist/2, Camp B à +dist/2) */
@@ -265,7 +266,7 @@ function buildFormations(
     const unitCost = computeEffectiveCost(u, settings, validWgIdx);
     const aoc = settings.useFactionPassives && u.aoc > 0 ? u.aoc * 0.65 * slot.count : 0;
     const baseHp = eff.hp * slot.count + aoc;
-    const hpPerModel = eff.hp / Math.max(1, u.models);
+    const hpPerModel = eff.hp / Math.max(1, eff.models);
     const isBackline = eff.rangedDps > eff.meleeDps * 1.15 && eff.range >= 35;
 
     out.push({
@@ -277,7 +278,8 @@ function buildFormations(
       baseHp,
       hp: baseHp,
       hpPerModel,
-      initModels: Math.max(1, u.models * slot.count),
+      effModels: eff.models,
+      initModels: Math.max(1, eff.models * slot.count),
       isBackline,
       // Les tireurs démarrent légèrement en retrait de la ligne de front
       pos: sideSign * (halfDist + (isBackline ? 12 : 0)),
@@ -418,7 +420,7 @@ export function simulateArmyBattle(
         const nowMelee = newDist <= MELEE_RANGE;
         const aliveModelsAtk = Math.max(1, Math.ceil((atk.hp / atk.baseHp) * atk.initModels));
         const aliveModelsDef = Math.max(1, Math.ceil((target.hp / target.baseHp) * target.initModels));
-        const scale = atk.unit.models > 1 ? (aliveModelsAtk / atk.initModels) * atk.count : atk.count;
+        const scale = atk.effModels > 1 ? (aliveModelsAtk / atk.initModels) * atk.count : atk.count;
         const effectiveCount = nowMelee ? Math.min(scale, MELEE_SATURATION_CAP) : scale;
 
         // Explosion à usage unique pour Bomb Squig Horde

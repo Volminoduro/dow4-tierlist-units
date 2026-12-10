@@ -12,6 +12,7 @@ export interface WargearCuratedMeta {
 }
 
 export interface WargearStatDeltas {
+  modelsDelta: number;
   hpDelta: number;
   armDelta: number;
   rangedInfDeltaPct: number | null;
@@ -419,7 +420,14 @@ export function computeWargearDeltas(unit: Dow4Unit, wg: WargearOption): Wargear
   const nextM2 = wg.meleeByArmour?.[2] ?? baseM2;
   const nextM8 = wg.meleeByArmour?.[8] ?? baseM8;
 
+  const isSquadSize = /mobbin' up|undying legions|force augmentation|boss nob/i.test(wg.name);
+  const modelsDelta =
+    isSquadSize && unit.models > 1 && wg.hpBonus > 0
+      ? Math.max(1, Math.round(wg.hpBonus / Math.max(1, unit.hp / unit.models)))
+      : 0;
+
   return {
+    modelsDelta,
     hpDelta: wg.hpBonus,
     armDelta: wg.armBonus,
     rangedInfDeltaPct: wg.rangedByArmour && !addsRanged ? pctDiff(baseR2, nextR2) : null,
@@ -516,6 +524,9 @@ export function getWargearInfo(unit: Dow4Unit, wg: WargearOption): ResolvedWarge
 
 export function formatWargearDeltas(deltas: WargearStatDeltas, lang: Lang): Array<{ text: string; positive: boolean }> {
   const chips: Array<{ text: string; positive: boolean }> = [];
+  if (deltas.modelsDelta > 0) {
+    chips.push({ text: `+${deltas.modelsDelta} ${lang === 'fr' ? 'fig.' : 'mod.'}`, positive: true });
+  }
   if (deltas.hpDelta > 0) {
     chips.push({ text: `+${deltas.hpDelta.toLocaleString()} ${lang === 'fr' ? 'PV' : 'HP'}`, positive: true });
   }

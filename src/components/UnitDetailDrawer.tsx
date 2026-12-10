@@ -168,7 +168,7 @@ export function UnitDetailDrawer({
                 {lang === 'fr' ? fm.nameFr : fm.nameEn} · {labelRole(unit.role, lang)}
               </p>
               <p className="mt-0.5 text-xs text-stone-400">
-                {labelArmour(unit.armourType, lang)} · {unit.models} {lang === 'fr' ? 'fig.' : 'mod.'} · {unit.tierBuilding || 'Base'}
+                {labelArmour(unit.armourType, lang)} · {eff.models} {lang === 'fr' ? 'fig.' : 'mod.'} · {unit.tierBuilding || 'Base'}
               </p>
               {activeWg && (() => {
                 const activeInfo = getWargearInfo(unit, activeWg);
