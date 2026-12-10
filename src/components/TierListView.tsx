@@ -176,8 +176,8 @@ export function TierListView({
 
   return (
     <div className="flex-1 min-w-0 space-y-2.5">
-      {/* Slim Kronus Hero Banner (when All Factions) OR Faction Banner with official artwork */}
-      {factionBanner ? (
+      {/* Faction Banner with official artwork when a specific faction is selected */}
+      {factionBanner && (
         <div
           className="dow-hud-frame relative overflow-hidden rounded-xs"
           style={{ borderColor: `${factionBanner.accent}55` }}
@@ -233,56 +233,6 @@ export function TierListView({
                 {' · '}
                 {lang === 'fr' ? factionBanner.mechanicDescFr : factionBanner.mechanicDescEn}
               </p>
-            </div>
-          </div>
-        </div>
-      ) : (
-        <div className="dow-hud-frame relative overflow-hidden rounded-xs">
-          <img
-            src="./src/assets/images/dow4_hero_kronus_1796894805674.jpg"
-            alt={lang === 'fr' ? 'Champ de bataille de Kronus' : 'Kronus battlefield'}
-            referrerPolicy="no-referrer"
-            className="absolute inset-0 h-full w-full object-cover object-center opacity-40"
-          />
-          <div
-            aria-hidden="true"
-            className="absolute inset-0 bg-gradient-to-r from-[#0A0A0B]/96 via-[#101011]/84 to-[#1A0D0C]/60"
-          />
-          <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 px-4 py-2.5">
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <h1 className="font-display text-base sm:text-lg font-extrabold tracking-wide text-[#ECE6D8]">
-                  {lang === 'fr'
-                    ? 'Secteur Kronus · Matrice de Combat'
-                    : 'Kronus Sector · Combat Matrix'}
-                </h1>
-                <span className="hidden md:inline-block border border-[#5B2722] bg-[#28110F]/85 px-1.5 py-0.5 text-[10px] font-mono-num uppercase tracking-wider text-[#E8C8C4]">
-                  {lang === 'fr' ? 'Escarmouche' : 'Skirmish'}
-                </span>
-              </div>
-              <p className="text-[11px] text-[#B0ACA2]">
-                {lang === 'fr'
-                  ? '200 pop (1v1/2v2), 180 pop (3v3), 1 Commandant max · Classement analytique des 4 armées.'
-                  : '200 pop (1v1/2v2), 180 pop (3v3), max 1 Commander · Analytical ranking across all 4 armies.'}
-              </p>
-            </div>
-            <div className="flex items-center gap-1.5 shrink-0">
-              {FACTION_ORDER.map((fid) => (
-                <button
-                  key={fid}
-                  type="button"
-                  onClick={() => onSelectFaction(fid)}
-                  title={lang === 'fr' ? FACTIONS[fid].nameFr : FACTIONS[fid].nameEn}
-                  className="w-8 h-8 p-1 bg-[#0B0B0C]/90 border border-[#34322F] hover:border-[#C5AC6B] transition-colors cursor-pointer"
-                >
-                  <img
-                    src={FACTIONS[fid].crestPath}
-                    alt={lang === 'fr' ? FACTIONS[fid].nameFr : FACTIONS[fid].nameEn}
-                    referrerPolicy="no-referrer"
-                    className="w-full h-full object-contain"
-                  />
-                </button>
-              ))}
             </div>
           </div>
         </div>

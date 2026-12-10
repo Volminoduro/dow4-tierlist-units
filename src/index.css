@@ -64,102 +64,108 @@
   }
 }
 
-.tabular-nums {
-  font-variant-numeric: tabular-nums;
-}
+@layer components {
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
 
-/* Dawn of War IV iron-black charcoal HUD plate (zero navy-blue cast) */
-.dow-panel {
-  position: relative;
-  background: linear-gradient(180deg, #161617 0%, #101011 100%);
-  border: 1px solid #2b2a28;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 250, 235, 0.05),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.7),
-    0 6px 20px rgba(0, 0, 0, 0.52);
-}
+  /* Dawn of War IV iron-black charcoal HUD plate (zero navy-blue cast) */
+  .dow-panel {
+    position: relative;
+    background: linear-gradient(180deg, #161617 0%, #101011 100%);
+    border: 1px solid #2b2a28;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 250, 235, 0.05),
+      inset 0 -1px 0 rgba(0, 0, 0, 0.7),
+      0 6px 20px rgba(0, 0, 0, 0.52);
+  }
 
-/* Recessed HUD console well (matches DoW4 wargear/command wells) */
-.dow-subpanel {
-  background: #09090a;
-  border: 1px solid #252422;
-  box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.72);
-}
+  /* Recessed HUD console well (matches DoW4 wargear/command wells) */
+  .dow-subpanel {
+    background: #09090a;
+    border: 1px solid #252422;
+    box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.72);
+  }
 
-/* Subtle tactical Auspex grid for combat telemetry charts */
-.dow-auspex-grid {
-  background-color: #080909;
-  background-image:
-    linear-gradient(to right, rgba(197, 172, 107, 0.055) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(197, 172, 107, 0.055) 1px, transparent 1px);
-  background-size: 28px 28px;
-}
+  /* Subtle tactical Auspex grid for combat telemetry charts */
+  .dow-auspex-grid {
+    background-color: #080909;
+    background-image:
+      linear-gradient(to right, rgba(197, 172, 107, 0.055) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(197, 172, 107, 0.055) 1px, transparent 1px);
+    background-size: 28px 28px;
+  }
 
-/* Framed Imperial iron/brass banner plate */
-.dow-hud-frame {
-  position: relative;
-  background: #101011;
-  border: 1px solid var(--hud-border-hi);
-  box-shadow:
-    inset 0 1px 0 rgba(235, 224, 198, 0.14),
-    inset 0 0 0 1px rgba(8, 8, 9, 0.8),
-    0 10px 28px rgba(0, 0, 0, 0.6);
-}
+  /* Framed Imperial iron/brass banner plate */
+  .dow-hud-frame {
+    position: relative;
+    background: #101011;
+    border: 1px solid var(--hud-border-hi);
+    box-shadow:
+      inset 0 1px 0 rgba(235, 224, 198, 0.14),
+      inset 0 0 0 1px rgba(8, 8, 9, 0.8),
+      0 10px 28px rgba(0, 0, 0, 0.6);
+  }
 
-/* In-game HUD compact squad selection card */
-.dow-unit-card {
-  position: relative;
-  background: linear-gradient(180deg, #161617 0%, #111112 100%);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.035),
-    0 1px 4px rgba(0, 0, 0, 0.4);
-  transition: border-color 120ms ease, background-color 120ms ease, box-shadow 120ms ease;
-}
+  /* In-game HUD compact squad selection card */
+  .dow-unit-card {
+    position: relative;
+    background: linear-gradient(180deg, #161617 0%, #111112 100%);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.035),
+      0 1px 4px rgba(0, 0, 0, 0.4);
+    transition: border-color 120ms ease, background-color 120ms ease, box-shadow 120ms ease;
+  }
 
-.dow-unit-card:hover {
-  background: linear-gradient(180deg, #1c1b1a 0%, #151414 100%);
-  box-shadow:
-    inset 0 1px 0 rgba(197, 172, 107, 0.16),
-    0 4px 12px rgba(0, 0, 0, 0.55);
-}
+  .dow-unit-card:hover {
+    background: linear-gradient(180deg, #1c1b1a 0%, #151414 100%);
+    box-shadow:
+      inset 0 1px 0 rgba(197, 172, 107, 0.16),
+      0 4px 12px rgba(0, 0, 0, 0.55);
+  }
 
-/* Crisp 45-degree chamfered corner cut for Imperial tactical plates */
-.dow-chamfer {
-  clip-path: polygon(
-    6px 0,
-    100% 0,
-    100% calc(100% - 6px),
-    calc(100% - 6px) 100%,
-    0 100%,
-    0 6px
-  );
-}
+  /* Crisp 45-degree chamfered corner cut for Imperial tactical plates */
+  .dow-chamfer {
+    clip-path: polygon(
+      6px 0,
+      100% 0,
+      100% calc(100% - 6px),
+      calc(100% - 6px) 100%,
+      0 100%,
+      0 6px
+    );
+  }
 
-.dow-chamfer-sm {
-  clip-path: polygon(
-    4px 0,
-    100% 0,
-    100% calc(100% - 4px),
-    calc(100% - 4px) 100%,
-    0 100%,
-    0 4px
-  );
-}
+  .dow-chamfer-sm {
+    clip-path: polygon(
+      4px 0,
+      100% 0,
+      100% calc(100% - 4px),
+      calc(100% - 4px) 100%,
+      0 100%,
+      0 4px
+    );
+  }
 
-/* Active selection pill — weathered antique brass on obsidian (no glaring white/yellow) */
-.dow-pill-active {
-  background: linear-gradient(180deg, rgba(197, 172, 107, 0.22) 0%, rgba(154, 131, 75, 0.14) 100%);
-  border: 1px solid #b59c5c;
-  color: #f0e8d4;
-  box-shadow: inset 0 1px 0 rgba(240, 232, 212, 0.16);
-}
+  /* Active selection pill — weathered antique brass on obsidian (no glaring white/yellow) */
+  .dow-pill-active {
+    background: linear-gradient(180deg, rgba(197, 172, 107, 0.22) 0%, rgba(154, 131, 75, 0.14) 100%);
+    border: 1px solid #b59c5c;
+    color: #f0e8d4;
+    box-shadow: inset 0 1px 0 rgba(240, 232, 212, 0.16);
+  }
 
-/* Active crimson HUD tab/toggle (matches DoW4 menu PAINTER/BASIC tabs) */
-.dow-pill-crimson {
-  background: linear-gradient(180deg, rgba(158, 34, 29, 0.42) 0%, rgba(108, 22, 18, 0.34) 100%);
-  border: 1px solid #a83027;
-  color: #f3ece4;
-  box-shadow: inset 0 1px 0 rgba(255, 190, 180, 0.15);
+  /* Active crimson HUD tab/toggle (matches DoW4 menu PAINTER/BASIC tabs) */
+  .dow-pill-crimson {
+    background: linear-gradient(180deg, rgba(158, 34, 29, 0.42) 0%, rgba(108, 22, 18, 0.34) 100%);
+    border: 1px solid #a83027;
+    color: #f3ece4;
+    box-shadow: inset 0 1px 0 rgba(255, 190, 180, 0.15);
+  }
+
+  .dow-drawer-in {
+    animation: dowDrawerSlideIn 160ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  }
 }
 
 /* Smooth slide-in animation for Unit Inspection Drawer */
@@ -172,10 +178,6 @@
     opacity: 1;
     transform: translateX(0);
   }
-}
-
-.dow-drawer-in {
-  animation: dowDrawerSlideIn 160ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 /* Weathered iron scrollbar */

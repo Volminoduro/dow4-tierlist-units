@@ -506,7 +506,7 @@ export function ArmyBattleView({
   return (
     <div className="space-y-4">
       {/* Barre d'action ancrée en haut (façon battle.js TWW3 : ▶ Simuler, Auto, distance, verdict sans doublon) */}
-      <div className="sticky top-[57px] z-20 dow-panel rounded-md px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 shadow-lg">
+      <div className="sticky top-[46px] z-20 dow-panel rounded-md px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 shadow-lg">
         <div className="flex flex-wrap items-center gap-3 text-xs">
           <button
             type="button"
