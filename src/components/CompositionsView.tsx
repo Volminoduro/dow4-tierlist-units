@@ -147,8 +147,8 @@ export function CompositionsView({
             </h1>
             <p className="text-xs leading-relaxed text-stone-400">
               {lang === 'fr'
-                ? 'Recherche évolutionnaire en meilleure réponse itérée sur le même simulateur DoW4 que l’onglet Combat : chaque faction optimise ses meilleures compositions face aux championnes adverses.'
-                : 'Iterated best-response evolutionary search using the same DoW4 battle engine as Army Battle: each faction evolves optimal rosters against rival champions.'}
+                ? 'Référence : mode Escarmouche (200 pop en 1v1/2v2, 180 pop en 3v3, 1 Commandant actif max, limites d’unités uniques respectées comme le C’tan Shard). Recherche évolutionnaire en meilleure réponse itérée sur le même simulateur que l’onglet Combat.'
+                : 'Reference ruleset: Skirmish Mode (200 pop in 1v1/2v2, 180 pop in 3v3, max 1 active Commander, unique unit caps enforced such as C’tan Shard). Iterated best-response evolutionary search using the same engine as Army Battle.'}
             </p>
           </div>
 

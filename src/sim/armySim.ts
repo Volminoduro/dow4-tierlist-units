@@ -4,6 +4,7 @@ import {
   computeEffectiveHp,
   getEffectiveUnitProfile,
   isCommander,
+  isUniqueLimitedUnit,
   squadDpsVs,
 } from './dow4Sim';
 import type {
@@ -125,6 +126,8 @@ export function validateArmy(
 
     if (isCommander(u)) {
       commanderCount += slot.count;
+    } else if (isUniqueLimitedUnit(u) && slot.count > 1) {
+      errors.push(`${u.name} est limitée à 1 exemplaire en mode Escarmouche.`);
     }
     squadCount += slot.count;
 

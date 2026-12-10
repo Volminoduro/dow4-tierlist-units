@@ -12,6 +12,7 @@ import {
   computeEffectiveCost,
   getSimulatableWargearIndices,
   isCommander,
+  isUniqueLimitedUnit,
   makeVariantId,
   parseVariantId,
 } from '../sim/dow4Sim';
@@ -138,6 +139,9 @@ export function ArmyBattleView({
         if (isCommander(u)) {
           const alreadyHasCmd = copy.some((s) => unitById[s.unitId] && isCommander(unitById[s.unitId]));
           if (alreadyHasCmd) return prev;
+        } else if (isUniqueLimitedUnit(u)) {
+          const alreadyHasUnit = copy.some((s) => s.unitId === unitId);
+          if (alreadyHasUnit) return prev;
         }
         if (existingIdx >= 0) {
           copy[existingIdx].count += delta;
@@ -337,7 +341,7 @@ export function ArmyBattleView({
                     <button
                       type="button"
                       onClick={() => adjustSlot(setter, u.id, 1, wgIdx)}
-                      disabled={isCommander(u)}
+                      disabled={isUniqueLimitedUnit(u)}
                       className="rounded-xs border border-[#2E3440] bg-[#0B0E14] p-1 text-stone-300 hover:text-white disabled:opacity-40 cursor-pointer"
                     >
                       <Plus className="w-3 h-3" />

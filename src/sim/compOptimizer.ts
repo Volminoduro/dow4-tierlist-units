@@ -12,6 +12,7 @@ import {
   computeEffectiveCost,
   getEffectiveUnitProfile,
   isCommander,
+  isUniqueLimitedUnit,
   parseVariantId,
 } from './dow4Sim';
 import type {
@@ -89,6 +90,7 @@ interface CandidateUnit {
   pop: number;
   wr: number;
   isCmd: boolean;
+  isUniqueLimit: boolean;
   isRanged: boolean;
   isHeavy: boolean;
 }
@@ -116,6 +118,7 @@ function buildCandidates(
         pop: u.pop,
         wr: Math.max(0.08, sum?.winRate ?? 0.35),
         isCmd: isCommander(u),
+        isUniqueLimit: isUniqueLimitedUnit(u),
         isRanged: eff.rangedDps > eff.meleeDps && eff.range >= 35,
         isHeavy: u.armourType === 'Vehicle' || u.armourType === 'Monster' || u.armourType === 'Heavy infantry',
       };
@@ -154,7 +157,11 @@ function fillArmy(
     const c = byId.get(s.unitId);
     if (!c) continue;
     if (c.isCmd && (!includeCommander || cmdCount >= constraints.maxCommanders)) continue;
-    const maxAllowed = c.isCmd ? Math.min(1, constraints.maxCommanders - cmdCount) : s.count;
+    const maxAllowed = c.isCmd
+      ? Math.min(1, constraints.maxCommanders - cmdCount)
+      : c.isUniqueLimit
+        ? Math.min(1, s.count)
+        : s.count;
     let added = 0;
     for (let k = 0; k < maxAllowed; k++) {
       if (usedPop + c.pop > constraints.popCap) break;
@@ -197,7 +204,8 @@ function fillArmy(
   for (let guard = 0; guard < 60; guard++) {
     const pool = (preferred.length > 0 && rnd() < 0.82 ? preferred : regulars).filter((c) => {
       const cur = counts.get(c.unit.id)?.count ?? 0;
-      if (cur >= maxCopy) return false;
+      const unitCap = c.isUniqueLimit ? 1 : maxCopy;
+      if (cur >= unitCap) return false;
       if (usedPop + c.pop > constraints.popCap) return false;
       if (constraints.frame === 'budget' && usedCost + c.cost > constraints.maxBudget) return false;
       return true;

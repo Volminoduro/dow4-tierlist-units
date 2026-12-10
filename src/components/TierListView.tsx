@@ -193,8 +193,8 @@ export function TierListView({
               </h1>
               <p className="mt-1 text-xs text-stone-300">
                 {lang === 'fr'
-                  ? 'Classement analytique des 4 armées selon les règles officielles d’armure, couvert et économie.'
-                  : 'Analytical ranking across all 4 armies under official armour, cover, and economy rules.'}
+                  ? 'Mode Escarmouche (Skirmish · 200 pop 1v1/2v2, 180 pop 3v3, 1 Commandant max) · Classement analytique des 4 armées.'
+                  : 'Skirmish Mode (200 pop 1v1/2v2, 180 pop 3v3, max 1 Commander) · Analytical ranking across all 4 armies.'}
               </p>
             </div>
             <div className="flex items-center gap-2 shrink-0">

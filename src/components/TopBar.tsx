@@ -24,16 +24,19 @@ export function TopBar({ activeTab, onSelectTab, lang, onToggleLang }: TopBarPro
   return (
     <header className="sticky top-0 z-30 border-b border-[#3A2F1E]/80 bg-[#0B0D12]/95 backdrop-blur-md shadow-[0_6px_24px_rgba(0,0,0,0.65)]">
       <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-8 px-4 py-3.5 sm:px-6">
-        {/* Zone 1: Single-line Brand wordmark */}
+        {/* Zone 1: Single-line Brand wordmark + Skirmish reference badge */}
         <a
           href="#top"
           onClick={(e) => {
             e.preventDefault();
             onSelectTab('tierlist');
           }}
-          className="font-display text-lg sm:text-xl font-extrabold tracking-wider text-[#E6C070] whitespace-nowrap shrink-0 hover:text-[#F5DA9A] transition-colors"
+          className="inline-flex items-center gap-2.5 font-display text-lg sm:text-xl font-extrabold tracking-wider text-[#E6C070] whitespace-nowrap shrink-0 hover:text-[#F5DA9A] transition-colors"
         >
-          {c.brand}
+          <span>{c.brand}</span>
+          <span className="hidden md:inline-block rounded-xs border border-[#5A4728] bg-[#1B160D] px-1.5 py-0.5 font-sans text-[10px] font-semibold uppercase tracking-wider text-[#E6C070]">
+            {lang === 'fr' ? 'Escarmouche' : 'Skirmish'}
+          </span>
         </a>
 
         {/* Zone 2: Clean single-line text navigation links */}

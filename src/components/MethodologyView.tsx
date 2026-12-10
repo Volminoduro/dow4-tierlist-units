@@ -12,7 +12,7 @@ export function MethodologyView({ lang }: MethodologyViewProps) {
           Methodology & Dawn of War IV Combat Rules
         </h1>
         <p>
-          Inspired by <strong className="text-stone-100">tww3-tierlist-units</strong>, this tier list derives every unit ranking from systematic pairwise duels simulated under the combat and economy rules of <strong className="text-stone-100">Warhammer 40,000: Dawn of War IV</strong>.
+          Inspired by <strong className="text-stone-100">tww3-tierlist-units</strong>, this tier list uses <strong className="text-[#F0CA73]">Skirmish Mode</strong> rules of <strong className="text-stone-100">Warhammer 40,000: Dawn of War IV</strong> (200 pop in 1v1/2v2, 180 pop in 3v3, max 1 active Commander per player, unique relic unit limit of 1 such as the C&apos;tan Shard).
         </p>
 
         <section className="space-y-2 border-t border-[#252A36] pt-4">
@@ -60,8 +60,9 @@ export function MethodologyView({ lang }: MethodologyViewProps) {
         Méthode & Règles de combat Dawn of War IV
       </h1>
       <p>
-        Transposition du concept de <strong className="text-stone-100">tww3-tierlist-units</strong> pour{' '}
-        <strong className="text-stone-100">Warhammer 40,000: Dawn of War IV</strong> : chaque unité est évaluée à travers des duels simulés contre l’ensemble des 63 unités d’escarmouche selon les formules officielles du jeu.
+        Transposition du concept de <strong className="text-stone-100">tww3-tierlist-units</strong> pour le{' '}
+        <strong className="text-[#F0CA73]">mode Escarmouche (Skirmish)</strong> de{' '}
+        <strong className="text-stone-100">Warhammer 40,000: Dawn of War IV</strong> (200 pop en 1v1/2v2, 180 pop en 3v3, 1 Commandant actif max par joueur, limite d’unité unique respectée comme le C’tan Shard) : chaque unité est évaluée à travers des duels simulés selon les formules officielles du jeu.
       </p>
 
       <section className="space-y-2 border-t border-[#252A36] pt-4">

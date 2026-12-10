@@ -40,6 +40,11 @@ export function isCommander(u: Dow4Unit): boolean {
   return u.kind === 'commander' || u.pop === 0;
 }
 
+/** Vrai pour les unités reliques / uniques limitées à 1 exemplaire en mode Escarmouche (ex. C'tan Shard). */
+export function isUniqueLimitedUnit(u: Dow4Unit): boolean {
+  return isCommander(u) || /\(unit limit applies\)/i.test(u.tierBuilding);
+}
+
 /** Vrai si le duel oppose une faction Dominion (Nécrons) à une faction Réquisition/Énergie. */
 export function isCrossEconomyDuel(a: Dow4Unit, b: Dow4Unit): boolean {
   return (a.faction === 'necrons') !== (b.faction === 'necrons');
