@@ -613,7 +613,8 @@ function makePercentiles(values: number[]): (v: number) => number {
       if (sorted[mid] < v) lo = mid + 1;
       else hi = mid;
     }
-    return Math.round((lo / (sorted.length - 1)) * 100);
+    const clampedLo = Math.min(lo, sorted.length - 1);
+    return Math.round((clampedLo / (sorted.length - 1)) * 100);
   };
 }
 
@@ -835,22 +836,26 @@ export function computeAllDuels(units: Dow4Unit[], settings: SimSettings): DuelC
   }
 
   // 4. Pool de référence pour les centiles & rangs S->F
-  // En mode 'best', les centiles sont calibrés sur les 63 meilleures variantes (1 par unité)
+  // En mode 'best', les centiles sont calibrés sur les meilleures variantes (1 par unité).
+  // Les Commandants sont exclus de la distribution de référence (calibrage sur les unités normales uniquement),
+  // puis projetés sur cette même échelle (0–100) afin qu'ils ne faussent ni les rangs ni les typologies.
   const calibrationRows =
     settings.wargearMode === 'best'
       ? rawRows.filter((r) => bestVariantByUnit[r.variant.unit.id] === r.variant.variantId)
       : rawRows;
+  const regularRows = calibrationRows.filter((r) => !isCommander(r.variant.unit));
+  const baselineRows = regularRows.length >= 2 ? regularRows : calibrationRows;
 
   const pctFns: Record<UsageKey, (r: RawVariantRow) => number> = {
     antiInfantry: (() => {
       const fn = makePercentiles(
-        calibrationRows.map((r) => (r.vsArmour.Infantry ?? 0) * 0.6 + r.dpsPer100Cost.Infantry * 0.04)
+        baselineRows.map((r) => (r.vsArmour.Infantry ?? 0) * 0.6 + r.dpsPer100Cost.Infantry * 0.04)
       );
       return (r) => fn((r.vsArmour.Infantry ?? 0) * 0.6 + r.dpsPer100Cost.Infantry * 0.04);
     })(),
     antiHeavy: (() => {
       const fn = makePercentiles(
-        calibrationRows.map(
+        baselineRows.map(
           (r) => (r.vsArmour['Heavy infantry'] ?? 0) * 0.6 + r.dpsPer100Cost['Heavy infantry'] * 0.05
         )
       );
@@ -858,28 +863,28 @@ export function computeAllDuels(units: Dow4Unit[], settings: SimSettings): DuelC
     })(),
     antiVehicle: (() => {
       const fn = makePercentiles(
-        calibrationRows.map((r) => (r.vsArmour.Vehicle ?? 0) * 0.55 + r.dpsPer100Cost.Vehicle * 0.06)
+        baselineRows.map((r) => (r.vsArmour.Vehicle ?? 0) * 0.55 + r.dpsPer100Cost.Vehicle * 0.06)
       );
       return (r) => fn((r.vsArmour.Vehicle ?? 0) * 0.55 + r.dpsPer100Cost.Vehicle * 0.06);
     })(),
     frontline: (() => {
-      const fn = makePercentiles(calibrationRows.map((r) => r.frontlineRaw));
+      const fn = makePercentiles(baselineRows.map((r) => r.frontlineRaw));
       return (r) => fn(r.frontlineRaw);
     })(),
     ranged: (() => {
-      const fn = makePercentiles(calibrationRows.map((r) => r.rangedRaw));
+      const fn = makePercentiles(baselineRows.map((r) => r.rangedRaw));
       return (r) => (r.rangedRaw > 0 ? fn(r.rangedRaw) : 0);
     })(),
     mobility: (() => {
-      const fn = makePercentiles(calibrationRows.map((r) => r.mobilityRaw));
+      const fn = makePercentiles(baselineRows.map((r) => r.mobilityRaw));
       return (r) => fn(r.mobilityRaw);
     })(),
   };
 
-  const globalWrPct = makePercentiles(calibrationRows.map((r) => r.wr + r.avgMargin * 0.15));
+  const globalWrPct = makePercentiles(baselineRows.map((r) => r.wr + r.avgMargin * 0.15));
   const byArmourPct: Partial<Record<ArmourType, (v: number) => number>> = {};
   for (const at of ARMOUR_TYPES) {
-    const grp = calibrationRows.filter((r) => r.variant.unit.armourType === at);
+    const grp = baselineRows.filter((r) => r.variant.unit.armourType === at);
     if (grp.length >= 2) {
       byArmourPct[at] = makePercentiles(grp.map((r) => r.wr + r.avgMargin * 0.15));
     }
