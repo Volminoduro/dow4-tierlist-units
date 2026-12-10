@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
-import { ArrowLeftRight, Shield, Swords } from 'lucide-react';
+import { ArrowLeftRight, Clock, Shield, Swords } from 'lucide-react';
 import { FACTIONS, FACTION_ORDER, labelArmour } from '../data/dow4Metadata';
+import { formatWargearDeltas, getWargearInfo } from '../data/dow4WargearMeta';
 import { computeEffectiveCost, getEffectiveUnitProfile, hasSimulatableWargearStats, planDuel, simulateDuel } from '../sim/dow4Sim';
 import type { Dow4Unit, Lang, SimSettings } from '../types/dow4';
-import { ResourceIcon, RoleIcon, UnitPortrait } from './RoleIcon';
+import { GameSprite, ResourceIcon, RoleIcon, UnitPortrait } from './RoleIcon';
 
 interface DuelLabViewProps {
   lang: Lang;
@@ -208,6 +209,49 @@ export function DuelLabView({
             </div>
           </div>
 
+          {wargearA >= 0 && unitA.wargear[wargearA] && (() => {
+            const info = getWargearInfo(unitA, unitA.wargear[wargearA]);
+            const chips = formatWargearDeltas(info.deltas, lang);
+            return (
+              <div className="rounded-sm border border-[#2D3340] bg-[#0B0E14] p-2.5 flex items-start gap-2.5 text-[11px]">
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xs border border-[#3B311E] bg-[#141822]">
+                  <GameSprite spriteId={info.iconSprite} className="w-4 h-4" />
+                </span>
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="font-semibold text-[#F0CA73]">{unitA.wargear[wargearA].name}</span>
+                    <span className="rounded-xs border border-[#2D3340] bg-[#141822] px-1 py-0.5 text-[10px] text-stone-400">
+                      {lang === 'fr' ? info.categoryLabelFr : info.categoryLabelEn}
+                    </span>
+                    {info.cooldownSec !== null && (
+                      <span className="inline-flex items-center gap-0.5 rounded-xs border border-sky-500/35 bg-sky-950/50 px-1 py-0.5 font-mono-num text-[10px] font-semibold text-sky-300">
+                        <Clock className="w-2.5 h-2.5" />
+                        {info.cooldownSec}s
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-stone-400 leading-snug">{lang === 'fr' ? info.descFr : info.descEn}</p>
+                  {chips.length > 0 && (
+                    <div className="flex flex-wrap gap-1 font-mono-num text-[10px]">
+                      {chips.map((ch) => (
+                        <span
+                          key={ch.text}
+                          className={`rounded-xs px-1 py-0.5 ${
+                            ch.positive
+                              ? 'bg-emerald-950/60 text-emerald-300 border border-emerald-500/25'
+                              : 'bg-red-950/50 text-red-300 border border-red-500/25'
+                          }`}
+                        >
+                          {ch.text}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })()}
+
           <label className={`flex items-center gap-2 text-xs ${unitA.canCover ? 'text-stone-300 cursor-pointer' : 'text-stone-600'}`}>
             <input
               type="checkbox"
@@ -324,6 +368,49 @@ export function DuelLabView({
               </select>
             </div>
           </div>
+
+          {wargearB >= 0 && unitB.wargear[wargearB] && (() => {
+            const info = getWargearInfo(unitB, unitB.wargear[wargearB]);
+            const chips = formatWargearDeltas(info.deltas, lang);
+            return (
+              <div className="rounded-sm border border-[#2D3340] bg-[#0B0E14] p-2.5 flex items-start gap-2.5 text-[11px]">
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xs border border-[#3B311E] bg-[#141822]">
+                  <GameSprite spriteId={info.iconSprite} className="w-4 h-4" />
+                </span>
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="font-semibold text-[#F0CA73]">{unitB.wargear[wargearB].name}</span>
+                    <span className="rounded-xs border border-[#2D3340] bg-[#141822] px-1 py-0.5 text-[10px] text-stone-400">
+                      {lang === 'fr' ? info.categoryLabelFr : info.categoryLabelEn}
+                    </span>
+                    {info.cooldownSec !== null && (
+                      <span className="inline-flex items-center gap-0.5 rounded-xs border border-sky-500/35 bg-sky-950/50 px-1 py-0.5 font-mono-num text-[10px] font-semibold text-sky-300">
+                        <Clock className="w-2.5 h-2.5" />
+                        {info.cooldownSec}s
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-stone-400 leading-snug">{lang === 'fr' ? info.descFr : info.descEn}</p>
+                  {chips.length > 0 && (
+                    <div className="flex flex-wrap gap-1 font-mono-num text-[10px]">
+                      {chips.map((ch) => (
+                        <span
+                          key={ch.text}
+                          className={`rounded-xs px-1 py-0.5 ${
+                            ch.positive
+                              ? 'bg-emerald-950/60 text-emerald-300 border border-emerald-500/25'
+                              : 'bg-red-950/50 text-red-300 border border-red-500/25'
+                          }`}
+                        >
+                          {ch.text}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })()}
 
           <label className={`flex items-center gap-2 text-xs ${unitB.canCover ? 'text-stone-300 cursor-pointer' : 'text-stone-600'}`}>
             <input

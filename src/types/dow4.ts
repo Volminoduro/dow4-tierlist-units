@@ -39,6 +39,8 @@ export interface WeaponProfile {
   mults: Partial<Record<WeaponTargetType, number>>;
 }
 
+export type WargearCategory = 'weapon' | 'squad_size' | 'defense' | 'mobility' | 'active' | 'passive';
+
 export interface WargearOption {
   name: string;
   req: number;
@@ -48,6 +50,14 @@ export interface WargearOption {
   armBonus: number;
   rangedByArmour: number[] | null;
   meleeByArmour: number[] | null;
+  category?: WargearCategory;
+  iconSprite?: string;
+  iconPath?: string;
+  descFr?: string;
+  descEn?: string;
+  cooldownSec?: number | null;
+  durationSec?: number | null;
+  installTimeSec?: number | null;
 }
 
 export interface Dow4Unit {

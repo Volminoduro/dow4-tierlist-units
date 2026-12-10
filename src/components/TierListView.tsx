@@ -10,6 +10,7 @@ import {
   labelArmour,
   labelRole,
 } from '../data/dow4Metadata';
+import { getWargearInfo } from '../data/dow4WargearMeta';
 import { COPY } from '../data/i18n';
 import { isCommander } from '../sim/dow4Sim';
 import type {
@@ -370,17 +371,28 @@ export function TierListView({
                               </div>
                             </div>
 
-                            {v.wargearName && (
-                              <div className="mt-0.5 flex items-center gap-1 truncate">
-                                <span
-                                  className="inline-block max-w-full truncate rounded-xs border border-[#5A4728]/80 bg-[#1F190E] px-1.5 py-0.5 text-[10px] font-medium text-[#F0CA73]"
-                                  title={v.wargearName}
-                                >
-                                  {settings.wargearMode === 'all' && v.isBestForUnit ? '★ ' : ''}
-                                  {v.wargearName}
-                                </span>
-                              </div>
-                            )}
+                            {v.wargearName && v.wargearIdx >= 0 && (() => {
+                              const wgInfo = getWargearInfo(u, u.wargear[v.wargearIdx]);
+                              return (
+                                <div className="mt-0.5 flex items-center gap-1 truncate">
+                                  <span
+                                    className="inline-flex items-center gap-1 max-w-full truncate rounded-xs border border-[#5A4728]/80 bg-[#1F190E] px-1.5 py-0.5 text-[10px] font-medium text-[#F0CA73]"
+                                    title={`${v.wargearName} — ${lang === 'fr' ? wgInfo.descFr : wgInfo.descEn}`}
+                                  >
+                                    <GameSprite spriteId={wgInfo.iconSprite} className="w-3 h-3 shrink-0" />
+                                    <span className="truncate">
+                                      {settings.wargearMode === 'all' && v.isBestForUnit ? '★ ' : ''}
+                                      {v.wargearName}
+                                    </span>
+                                    {wgInfo.cooldownSec !== null && (
+                                      <span className="font-mono-num text-[9px] text-sky-300 shrink-0">
+                                        · {wgInfo.cooldownSec}s
+                                      </span>
+                                    )}
+                                  </span>
+                                </div>
+                              );
+                            })()}
 
                             <div className="mt-1 text-[11px] text-stone-400 truncate">
                               <span>{labelArmour(u.armourType, lang, true)}</span>
@@ -541,11 +553,21 @@ export function TierListView({
                         <UnitPortrait unit={u} className="w-6 h-8 rounded-xs border border-[#2F3643]" />
                         <RoleIcon unit={u} className="w-3.5 h-3.5" />
                         <span className="font-medium text-stone-100 whitespace-nowrap">{u.name}</span>
-                        {v.wargearName && (
-                          <span className="rounded-xs border border-[#5A4728]/70 bg-[#1F190E] px-1.5 py-0.5 text-[10px] text-[#F0CA73] whitespace-nowrap">
-                            {v.wargearName}
-                          </span>
-                        )}
+                        {v.wargearName && v.wargearIdx >= 0 && (() => {
+                          const wgInfo = getWargearInfo(u, u.wargear[v.wargearIdx]);
+                          return (
+                            <span
+                              className="inline-flex items-center gap-1 rounded-xs border border-[#5A4728]/70 bg-[#1F190E] px-1.5 py-0.5 text-[10px] text-[#F0CA73] whitespace-nowrap"
+                              title={lang === 'fr' ? wgInfo.descFr : wgInfo.descEn}
+                            >
+                              <GameSprite spriteId={wgInfo.iconSprite} className="w-3 h-3 shrink-0" />
+                              <span>{v.wargearName}</span>
+                              {wgInfo.cooldownSec !== null && (
+                                <span className="font-mono-num text-sky-300">· {wgInfo.cooldownSec}s</span>
+                              )}
+                            </span>
+                          );
+                        })()}
                         <img
                           src={fm.crestPath}
                           alt={fm.shortName}
@@ -631,11 +653,18 @@ export function TierListView({
                         </span>
                         <UnitPortrait unit={u} className="w-5 h-7 rounded-xs border border-[#2F3643]" />
                         <span className="font-medium text-stone-100">{u.name}</span>
-                        {v.wargearName && (
-                          <span className="rounded-xs border border-[#5A4728]/70 bg-[#1F190E] px-1.5 py-0.5 text-[10px] text-[#F0CA73]">
-                            {v.wargearName}
-                          </span>
-                        )}
+                        {v.wargearName && v.wargearIdx >= 0 && (() => {
+                          const wgInfo = getWargearInfo(u, u.wargear[v.wargearIdx]);
+                          return (
+                            <span
+                              className="inline-flex items-center gap-1 rounded-xs border border-[#5A4728]/70 bg-[#1F190E] px-1.5 py-0.5 text-[10px] text-[#F0CA73]"
+                              title={lang === 'fr' ? wgInfo.descFr : wgInfo.descEn}
+                            >
+                              <GameSprite spriteId={wgInfo.iconSprite} className="w-3 h-3 shrink-0" />
+                              <span>{v.wargearName}</span>
+                            </span>
+                          );
+                        })()}
                         <img
                           src={fm.crestPath}
                           alt={fm.shortName}

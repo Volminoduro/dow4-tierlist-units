@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { ArrowRightLeft, Pin, Swords, X } from 'lucide-react';
+import { ArrowRightLeft, Clock, Pin, Swords, X } from 'lucide-react';
 import {
   ARMOUR_TYPES,
   FACTIONS,
@@ -10,6 +10,7 @@ import {
   labelRole,
 } from '../data/dow4Metadata';
 import { FACTION_TECHS } from '../data/dow4Techs';
+import { formatWargearDeltas, getWargearInfo } from '../data/dow4WargearMeta';
 import { COPY } from '../data/i18n';
 import {
   computeBaseCost,
@@ -164,13 +165,23 @@ export function UnitDetailDrawer({
               <p className="mt-0.5 text-xs text-stone-400">
                 {labelArmour(unit.armourType, lang)} · {unit.models} {lang === 'fr' ? 'fig.' : 'mod.'} · {unit.tierBuilding || 'Base'}
               </p>
-              {activeWg && (
-                <div className="mt-1">
-                  <span className="inline-block rounded-xs border border-[#5A4728] bg-[#1F190E] px-1.5 py-0.5 text-[10px] font-semibold text-[#F0CA73]">
-                    {activeWg.name}
-                  </span>
-                </div>
-              )}
+              {activeWg && (() => {
+                const activeInfo = getWargearInfo(unit, activeWg);
+                return (
+                  <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                    <span className="inline-flex items-center gap-1 rounded-xs border border-[#5A4728] bg-[#1F190E] px-1.5 py-0.5 text-[10px] font-semibold text-[#F0CA73]">
+                      <GameSprite spriteId={activeInfo.iconSprite} className="w-3 h-3" />
+                      <span>{activeWg.name}</span>
+                      {activeInfo.cooldownSec !== null && (
+                        <span className="inline-flex items-center gap-0.5 text-sky-300 font-mono-num ml-0.5">
+                          <Clock className="w-2.5 h-2.5" />
+                          {activeInfo.cooldownSec}s
+                        </span>
+                      )}
+                    </span>
+                  </div>
+                );
+              })()}
             </div>
           </div>
 
@@ -539,49 +550,87 @@ export function UnitDetailDrawer({
                 const wgSum = summaries[vid];
                 const isSelected = activeWargearIdx === idx;
                 const isBest = bestForThisUnit === vid && settings.wargearMode !== 'base';
+                const info = getWargearInfo(unit, wg);
+                const deltaChips = formatWargearDeltas(info.deltas, lang);
                 const inner = (
                   <>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5">
-                        <span className={`font-medium truncate ${isSelected ? 'text-[#F0CA73]' : 'text-stone-200'}`}>
-                          {wg.name}
-                        </span>
-                        {isBest && (
-                          <span className="rounded-xs border border-[#5A4728] bg-[#1F190E] px-1 py-0.5 text-[10px] font-semibold text-[#F0CA73] shrink-0">
-                            ★ {c.bestLoadoutBadge}
+                    <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                      <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-xs border border-[#2F3645] bg-[#0B0E14]">
+                        <GameSprite spriteId={info.iconSprite} className="w-4 h-4" />
+                      </span>
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className={`font-semibold truncate ${isSelected ? 'text-[#F0CA73]' : 'text-stone-100'}`}>
+                            {wg.name}
                           </span>
-                        )}
-                        {!simulatable && (
+                          {isBest && (
+                            <span className="rounded-xs border border-[#5A4728] bg-[#1F190E] px-1 py-0.5 text-[10px] font-semibold text-[#F0CA73] shrink-0">
+                              ★ {c.bestLoadoutBadge}
+                            </span>
+                          )}
                           <span className="rounded-xs border border-[#2D3340] bg-[#10141C] px-1 py-0.5 text-[10px] text-stone-400 shrink-0">
-                            {c.abilityOnlyTag}
+                            {lang === 'fr' ? info.categoryLabelFr : info.categoryLabelEn}
                           </span>
-                        )}
-                      </div>
-                      <div className="mt-0.5 inline-flex items-center gap-1.5 font-mono-num text-[11px] text-stone-400">
-                        {wg.req > 0 && (
-                          <span className="inline-flex items-center gap-0.5">
-                            <ResourceIcon kind="req" className="w-3 h-3" />
-                            {wg.req}
-                          </span>
-                        )}
-                        {wg.pow > 0 && (
-                          <span className="inline-flex items-center gap-0.5">
-                            <ResourceIcon kind="pow" className="w-3 h-3" />
-                            {wg.pow}
-                          </span>
-                        )}
-                        {wg.dom > 0 && (
-                          <span className="inline-flex items-center gap-0.5">
-                            <ResourceIcon kind="dom" className="w-3 h-3" />
-                            {wg.dom}
-                          </span>
-                        )}
-                        {wg.hpBonus > 0 ? ` · +${wg.hpBonus} PV` : ''}
-                        {wg.armBonus > 0 ? ` · +${wg.armBonus} Arm.` : ''}
+                          {info.cooldownSec !== null && (
+                            <span
+                              className="inline-flex items-center gap-0.5 rounded-xs border border-sky-500/35 bg-sky-950/50 px-1 py-0.5 font-mono-num text-[10px] font-semibold text-sky-300 shrink-0"
+                              title={lang === 'fr' ? 'Temps de recharge de la capacité' : 'Ability cooldown'}
+                            >
+                              <Clock className="w-2.5 h-2.5" />
+                              {info.cooldownSec}s
+                            </span>
+                          )}
+                        </div>
+
+                        <p className="text-[11px] leading-snug text-stone-400">
+                          {lang === 'fr' ? info.descFr : info.descEn}
+                        </p>
+
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono-num text-[10px]">
+                          {(wg.req > 0 || wg.pow > 0 || wg.dom > 0) && (
+                            <span className="inline-flex items-center gap-1.5 text-stone-300">
+                              {wg.req > 0 && (
+                                <span className="inline-flex items-center gap-0.5">
+                                  <ResourceIcon kind="req" className="w-3 h-3" />
+                                  {wg.req}
+                                </span>
+                              )}
+                              {wg.pow > 0 && (
+                                <span className="inline-flex items-center gap-0.5">
+                                  <ResourceIcon kind="pow" className="w-3 h-3" />
+                                  {wg.pow}
+                                </span>
+                              )}
+                              {wg.dom > 0 && (
+                                <span className="inline-flex items-center gap-0.5">
+                                  <ResourceIcon kind="dom" className="w-3 h-3" />
+                                  {wg.dom}
+                                </span>
+                              )}
+                            </span>
+                          )}
+                          {info.installTimeSec !== null && (
+                            <span className="text-stone-500">
+                              {lang === 'fr' ? `Install. ${info.installTimeSec}s` : `Install ${info.installTimeSec}s`}
+                            </span>
+                          )}
+                          {deltaChips.map((chip) => (
+                            <span
+                              key={chip.text}
+                              className={`rounded-xs px-1 py-0.5 ${
+                                chip.positive
+                                  ? 'bg-emerald-950/60 text-emerald-300 border border-emerald-500/25'
+                                  : 'bg-red-950/50 text-red-300 border border-red-500/25'
+                              }`}
+                            >
+                              {chip.text}
+                            </span>
+                          ))}
+                        </div>
                       </div>
                     </div>
                     {simulatable && wgSum && (
-                      <span className="font-mono-num text-[11px] font-bold text-[#F0CA73] shrink-0">
+                      <span className="font-mono-num text-[11px] font-bold text-[#F0CA73] shrink-0 pt-0.5">
                         {wgSum.tier} · {Math.round(wgSum.winRate * 100)}%
                       </span>
                     )}
@@ -594,7 +643,7 @@ export function UnitDetailDrawer({
                       key={wg.name}
                       type="button"
                       onClick={() => onSelectVariant(vid)}
-                      className={`w-full px-3 py-2 flex items-center justify-between gap-2 text-left cursor-pointer transition-colors ${
+                      className={`w-full px-3 py-2.5 flex items-start justify-between gap-2 text-left cursor-pointer transition-colors ${
                         isSelected ? 'bg-[#C99B3B]/15' : 'hover:bg-[#191F2B]'
                       }`}
                     >
@@ -606,7 +655,7 @@ export function UnitDetailDrawer({
                 return (
                   <div
                     key={wg.name}
-                    className="w-full px-3 py-2 flex items-center justify-between gap-2 text-left opacity-75"
+                    className="w-full px-3 py-2.5 flex items-start justify-between gap-2 text-left opacity-85"
                   >
                     {inner}
                   </div>

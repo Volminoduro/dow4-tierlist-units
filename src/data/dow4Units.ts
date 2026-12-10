@@ -960,7 +960,7 @@ export const DOW4_UNITS: Dow4Unit[] = [
                     ],
         "wargear":  [
                         {
-                            "name":  "Emperorâ€™s Wrath",
+                            "name":  "Emperor's Wrath",
                             "req":  200,
                             "pow":  10,
                             "dom":  0,
