@@ -11,6 +11,7 @@ import {
   labelRole,
 } from '../data/dow4Metadata';
 import { COPY } from '../data/i18n';
+import { isCommander } from '../sim/dow4Sim';
 import type {
   Dow4Unit,
   FactionId,
@@ -38,7 +39,7 @@ interface TierListViewProps {
   onClearAllFilters: () => void;
 }
 
-type SortKey = 'winRate' | 'name' | 'cost' | 'pop' | 'hp' | 'armour' | 'ranged' | 'melee' | 'eff';
+type SortKey = 'winRate' | 'name' | 'cost' | 'pop' | 'hp' | 'armour' | 'ranged' | 'melee';
 
 function CostWithIcons({ unit }: { unit: Dow4Unit }) {
   return (
@@ -114,8 +115,6 @@ export function TierListView({
           return (a.rangedDps - b.rangedDps) * mult;
         case 'melee':
           return (a.meleeDps - b.meleeDps) * mult;
-        case 'eff':
-          return ((sa?.efficiency || 0) - (sb?.efficiency || 0)) * mult;
         case 'winRate':
         default:
           return ((sa?.winRate || 0) - (sb?.winRate || 0)) * mult;
@@ -387,7 +386,7 @@ export function TierListView({
                             ) : (
                               <span className="inline-flex items-center gap-1 font-mono-num text-stone-300 truncate">
                                 <GameSprite spriteId="u15" className="w-3.5 h-3.5 opacity-90" />
-                                {sum?.popSlots ?? 1}× ({u.pop === 0 ? 'Cmd' : u.pop})
+                                {sum?.popSlots ?? 1}× ({u.pop === 0 ? 'Cmd' : isCommander(u) ? `${u.pop} · Cmd` : u.pop})
                               </span>
                             )}
                             <span className="flex items-center gap-1.5 shrink-0">
@@ -543,7 +542,7 @@ export function TierListView({
                       {sum?.effectiveCost}
                     </td>
                     <td className="py-2 px-3 text-right font-mono-num text-stone-300">
-                      {u.pop === 0 ? 'Cmd' : u.pop}
+                      {u.pop === 0 ? 'Cmd' : isCommander(u) ? `${u.pop} · Cmd` : u.pop}
                     </td>
                     <td className="py-2 px-3 text-right font-mono-num text-stone-200">
                       {u.hp.toLocaleString()}

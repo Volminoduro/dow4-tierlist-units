@@ -86,7 +86,6 @@ export const ARMOUR_TYPES: ArmourType[] = [
   'Heavy infantry',
   'Vehicle',
   'Monster',
-  'Hero',
 ];
 
 export const ARMOUR_LABEL: Record<ArmourType, { fr: string; en: string; shortFr: string; shortEn: string }> = {
@@ -94,7 +93,6 @@ export const ARMOUR_LABEL: Record<ArmourType, { fr: string; en: string; shortFr:
   'Heavy infantry': { fr: 'Infanterie lourde', en: 'Heavy infantry', shortFr: 'Inf. lourde', shortEn: 'Heavy Inf.' },
   Vehicle: { fr: 'Véhicule', en: 'Vehicle', shortFr: 'Véhicule', shortEn: 'Vehicle' },
   Monster: { fr: 'Monstre', en: 'Monster', shortFr: 'Monstre', shortEn: 'Monster' },
-  Hero: { fr: 'Héros', en: 'Hero', shortFr: 'Héros', shortEn: 'Hero' },
 };
 
 export const ROLE_LABEL_FR: Record<string, string> = {
@@ -131,7 +129,6 @@ export const USAGE_META: Record<UsageKey, { fr: string; en: string; shortFr: str
   antiInfantry: { fr: 'Anti-Infanterie', en: 'Anti-Infantry', shortFr: 'Anti-Inf.', shortEn: 'Anti-Inf.' },
   antiHeavy: { fr: 'Anti-Inf. lourde', en: 'Anti-Heavy Inf.', shortFr: 'Anti-Lourd', shortEn: 'Anti-Heavy' },
   antiVehicle: { fr: 'Anti-Véhicule', en: 'Anti-Vehicle', shortFr: 'Anti-Véh.', shortEn: 'Anti-Veh.' },
-  antiMonster: { fr: 'Anti-Monstre & Cmd.', en: 'Anti-Monster & Cmd.', shortFr: 'Anti-Monst.', shortEn: 'Anti-Monst.' },
   frontline: { fr: 'Ligne de front', en: 'Frontline Tank', shortFr: 'Encaissement', shortEn: 'Frontline' },
   ranged: { fr: 'Appui feu / Portée', en: 'Ranged Firepower', shortFr: 'Tir portée', shortEn: 'Ranged' },
   mobility: { fr: 'Choc & Mobilité', en: 'Shock & Mobility', shortFr: 'Mobilité', shortEn: 'Mobility' },
@@ -141,7 +138,6 @@ export const USAGE_KEYS: UsageKey[] = [
   'antiInfantry',
   'antiHeavy',
   'antiVehicle',
-  'antiMonster',
   'frontline',
   'ranged',
   'mobility',

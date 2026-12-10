@@ -1,0 +1,498 @@
+import {
+  MELEE_RANGE,
+  computeEffectiveCost,
+  computeEffectiveHp,
+  isCommander,
+  squadDpsVs,
+} from './dow4Sim';
+import type {
+  ArmourType,
+  ArmyBattleResult,
+  ArmyBattleSlotReport,
+  ArmyBattleTracePoint,
+  ArmyComposition,
+  ArmyConstraints,
+  ArmyFrame,
+  ArmyRoleBreakdown,
+  ArmySlot,
+  ArmyValidation,
+  Dow4Unit,
+  FactionId,
+  SimSettings,
+} from '../types/dow4';
+
+export const ARMY_COMP_POOL_VERSION = 1;
+
+export const DEFAULT_ARMY_CONSTRAINTS: Record<ArmyFrame, ArmyConstraints> = {
+  budget: {
+    frame: 'budget',
+    maxBudget: 4000,
+    popCap: 200,
+    maxCommanders: 1,
+  },
+  pop: {
+    frame: 'pop',
+    maxBudget: Number.POSITIVE_INFINITY,
+    popCap: 200,
+    maxCommanders: 1,
+  },
+};
+
+export function indexUnitsById(units: Dow4Unit[]): Record<string, Dow4Unit> {
+  const map: Record<string, Dow4Unit> = {};
+  for (const u of units) {
+    map[u.id] = u;
+  }
+  return map;
+}
+
+/** Normalise et fusionne les emplacements identiques (même unité + même équipement) pour déduplication / cache. */
+export function normalizeArmySlots(slots: ArmySlot[]): ArmySlot[] {
+  const merged = new Map<string, ArmySlot>();
+  for (const s of slots) {
+    const count = Math.floor(s.count);
+    if (count <= 0) continue;
+    const wg = s.wargearIdx ?? -1;
+    const key = `${s.unitId}:${wg}`;
+    const prev = merged.get(key);
+    if (prev) {
+      prev.count += count;
+    } else {
+      merged.set(key, { unitId: s.unitId, count, wargearIdx: wg });
+    }
+  }
+  return [...merged.values()].sort((a, b) =>
+    a.unitId === b.unitId ? (a.wargearIdx ?? -1) - (b.wargearIdx ?? -1) : a.unitId.localeCompare(b.unitId)
+  );
+}
+
+/** Clé canonique unique d'une composition (utilisée pour le pool Elo et le cache de combats). */
+export function canonicalArmyKey(faction: FactionId, slots: ArmySlot[]): string {
+  const norm = normalizeArmySlots(slots);
+  return `${faction}|${norm.map((s) => `${s.unitId}:${s.wargearIdx ?? -1}x${s.count}`).join(',')}`;
+}
+
+/** Valide une composition selon les règles DoW4 (faction, limite de pop, budget ressources, plafond de Commandant). */
+export function validateArmy(
+  comp: ArmyComposition,
+  unitById: Record<string, Dow4Unit>,
+  settings: SimSettings,
+  constraints: ArmyConstraints
+): ArmyValidation {
+  const errors: string[] = [];
+  const norm = normalizeArmySlots(comp.slots);
+
+  let totalCost = 0;
+  let totalPop = 0;
+  let totalReq = 0;
+  let totalPow = 0;
+  let totalDom = 0;
+  let maxWaaaghReq = 0;
+  let commanderCount = 0;
+  let squadCount = 0;
+
+  if (norm.length === 0) {
+    errors.push('La composition est vide.');
+  }
+
+  for (const slot of norm) {
+    const u = unitById[slot.unitId];
+    if (!u) {
+      errors.push(`Unité inconnue : ${slot.unitId}`);
+      continue;
+    }
+    if (u.faction !== comp.faction) {
+      errors.push(`${u.name} n'appartient pas à la faction ${comp.faction}.`);
+    }
+    const wgIdx = slot.wargearIdx ?? -1;
+    if (wgIdx < -1 || wgIdx >= u.wargear.length) {
+      errors.push(`Équipement invalide (#${wgIdx}) pour ${u.name}.`);
+    }
+    const wg = wgIdx >= 0 && wgIdx < u.wargear.length ? u.wargear[wgIdx] : null;
+
+    const unitCost = computeEffectiveCost(u, settings, wg ? wgIdx : -1);
+    totalCost += unitCost * slot.count;
+    totalPop += u.pop * slot.count;
+    totalReq += (u.req + (wg ? wg.req : 0)) * slot.count;
+    totalPow += (u.pow + (wg ? wg.pow : 0)) * slot.count;
+    totalDom += (u.dom + (wg ? wg.dom : 0)) * slot.count;
+    if (u.waaaghReq > maxWaaaghReq) maxWaaaghReq = u.waaaghReq;
+
+    if (isCommander(u)) {
+      commanderCount += slot.count;
+    }
+    squadCount += slot.count;
+
+    if (constraints.maxCopiesPerUnit && slot.count > constraints.maxCopiesPerUnit) {
+      errors.push(`${u.name} dépasse la limite de ${constraints.maxCopiesPerUnit} exemplaires.`);
+    }
+  }
+
+  if (commanderCount > constraints.maxCommanders) {
+    errors.push(`Trop de Commandants (${commanderCount} / max ${constraints.maxCommanders}).`);
+  }
+  if (totalPop > constraints.popCap) {
+    errors.push(`Limite de population dépassée (${totalPop} / ${constraints.popCap}).`);
+  }
+  if (constraints.frame === 'budget' && totalCost > constraints.maxBudget) {
+    errors.push(`Budget dépassé (${totalCost} / ${constraints.maxBudget} Réq. éq.).`);
+  }
+
+  return {
+    valid: errors.length === 0,
+    errors,
+    totalCost,
+    totalPop,
+    totalReq,
+    totalPow,
+    totalDom,
+    maxWaaaghReq,
+    commanderCount,
+    squadCount,
+  };
+}
+
+/** Calcule les grandes lignes d'une composition : répartition du coût par catégorie d'armure et tir/mêlée. */
+export function computeArmyRoleBreakdown(
+  comp: ArmyComposition,
+  unitById: Record<string, Dow4Unit>,
+  settings: SimSettings
+): ArmyRoleBreakdown {
+  const armourCost: Record<ArmourType, number> = {
+    Infantry: 0,
+    'Heavy infantry': 0,
+    Vehicle: 0,
+    Monster: 0,
+  };
+
+  let totalCost = 0;
+  let rangedCost = 0;
+  let meleeCost = 0;
+  let totalEhp = 0;
+  let totalRangedDps = 0;
+  let totalMeleeDps = 0;
+
+  for (const slot of normalizeArmySlots(comp.slots)) {
+    const u = unitById[slot.unitId];
+    if (!u) continue;
+    const wgIdx = slot.wargearIdx ?? -1;
+    const slotCost = computeEffectiveCost(u, settings, wgIdx) * slot.count;
+    totalCost += slotCost;
+    armourCost[u.armourType] += slotCost;
+
+    if (u.rangedDps >= u.meleeDps && u.range >= 30) {
+      rangedCost += slotCost;
+    } else {
+      meleeCost += slotCost;
+    }
+
+    totalEhp += computeEffectiveHp(u, settings, wgIdx) * slot.count;
+    totalRangedDps += u.rangedDps * slot.count;
+    totalMeleeDps += u.meleeDps * slot.count;
+  }
+
+  const normShare = (v: number) => (totalCost > 0 ? Math.round((v / totalCost) * 1000) / 1000 : 0);
+
+  return {
+    armourCostShare: {
+      Infantry: normShare(armourCost.Infantry),
+      'Heavy infantry': normShare(armourCost['Heavy infantry']),
+      Vehicle: normShare(armourCost.Vehicle),
+      Monster: normShare(armourCost.Monster),
+    },
+    rangedCostShare: normShare(rangedCost),
+    meleeCostShare: normShare(meleeCost),
+    totalEhp: Math.round(totalEhp),
+    totalRangedDps: Math.round(totalRangedDps),
+    totalMeleeDps: Math.round(totalMeleeDps),
+  };
+}
+
+/** Mise à jour Elo standard à partir de la marge d'une bataille d'armées. */
+export function updateElo(eloA: number, eloB: number, margin: number, kFactor = 24): [number, number] {
+  const expA = 1 / (1 + Math.pow(10, (eloB - eloA) / 400));
+  const scoreA = margin > 0.01 ? 1 : margin < -0.01 ? 0 : 0.5;
+  const delta = kFactor * (scoreA - expA);
+  return [Math.round((eloA + delta) * 10) / 10, Math.round((eloB - delta) * 10) / 10];
+}
+
+interface SimFormation {
+  unit: Dow4Unit;
+  wargearIdx: number;
+  count: number;
+  unitCost: number;
+  slotCost: number;
+  baseHp: number;
+  hp: number;
+  hpPerModel: number;
+  initModels: number;
+  isBackline: boolean;
+  /** Position sur l'axe 1D du champ de bataille (Camp A part à -dist/2, Camp B à +dist/2) */
+  pos: number;
+  regenTimer: number;
+  damageDealt: number;
+  eliminatedAt: number | null;
+  hasShred: boolean;
+  canCover: boolean;
+}
+
+function buildFormations(
+  comp: ArmyComposition,
+  unitById: Record<string, Dow4Unit>,
+  settings: SimSettings,
+  sideSign: -1 | 1,
+  halfDist: number
+): SimFormation[] {
+  const out: SimFormation[] = [];
+  for (const slot of normalizeArmySlots(comp.slots)) {
+    const u = unitById[slot.unitId];
+    if (!u) continue;
+    const wgIdx = slot.wargearIdx ?? -1;
+    const wg = wgIdx >= 0 && wgIdx < u.wargear.length ? u.wargear[wgIdx] : null;
+    const unitCost = computeEffectiveCost(u, settings, wg ? wgIdx : -1);
+    const aoc = settings.useFactionPassives && u.aoc > 0 ? u.aoc * 0.65 * slot.count : 0;
+    const baseHp = (u.hp + (wg ? wg.hpBonus : 0)) * slot.count + aoc;
+    const hpPerModel = (u.hp + (wg ? wg.hpBonus : 0)) / Math.max(1, u.models);
+    const isBackline = u.rangedDps > u.meleeDps * 1.15 && u.range >= 35;
+
+    out.push({
+      unit: u,
+      wargearIdx: wg ? wgIdx : -1,
+      count: slot.count,
+      unitCost,
+      slotCost: unitCost * slot.count,
+      baseHp,
+      hp: baseHp,
+      hpPerModel,
+      initModels: Math.max(1, u.models * slot.count),
+      isBackline,
+      // Les tireurs démarrent légèrement en retrait de la ligne de front
+      pos: sideSign * (halfDist + (isBackline ? 12 : 0)),
+      regenTimer: 0,
+      damageDealt: 0,
+      eliminatedAt: null,
+      hasShred: u.weapons.some((w) => (w.armourShred || 0) > 0),
+      canCover: settings.useCover && u.canCover,
+    });
+  }
+  return out;
+}
+
+function pickTarget(attacker: SimFormation, enemies: SimFormation[]): SimFormation | null {
+  const alive = enemies.filter((e) => e.hp > 0);
+  if (alive.length === 0) return null;
+
+  // Les unités de mêlée/ligne de front engagent en priorité la ligne de front adverse tant qu'elle tient
+  const frontlineAlive = alive.filter((e) => !e.isBackline);
+  const candidates = !attacker.isBackline && frontlineAlive.length > 0 ? frontlineAlive : alive;
+
+  let bestTarget = candidates[0];
+  let bestScore = -1;
+
+  for (const foe of candidates) {
+    const dist = Math.abs(attacker.pos - foe.pos);
+    const inMelee = dist <= MELEE_RANGE;
+    const aliveModels = Math.max(1, Math.ceil((foe.hp / foe.baseHp) * foe.initModels));
+    const effDps = squadDpsVs(
+      attacker.unit,
+      foe.unit,
+      Math.min(dist, Math.max(MELEE_RANGE, attacker.unit.range)),
+      false,
+      inMelee,
+      false,
+      attacker.wargearIdx,
+      foe.wargearIdx,
+      aliveModels,
+      attacker.hasShred ? 1 : 0
+    );
+    // Favorise les cibles à portée sur lesquelles l'arme est efficace (ex. antichar -> véhicule)
+    const rangeFactor = dist <= Math.max(MELEE_RANGE, attacker.unit.range) ? 1.35 : 1 / (1 + dist / 40);
+    const score = (effDps + 1) * rangeFactor;
+    if (score > bestScore) {
+      bestScore = score;
+      bestTarget = foe;
+    }
+  }
+
+  return bestTarget;
+}
+
+/**
+ * Simule un combat multi-unités entre deux compositions d'armée selon les règles DoW4.
+ * Partage les mêmes formules de combat (`squadDpsVs`) que le simulateur de duels.
+ */
+export function simulateArmyBattle(
+  compA: ArmyComposition,
+  compB: ArmyComposition,
+  unitById: Record<string, Dow4Unit>,
+  settings: SimSettings,
+  options?: {
+    recordTrace?: boolean;
+    startDistance?: number;
+  }
+): ArmyBattleResult {
+  const startDist = options?.startDistance ?? settings.startDistance;
+  const halfDist = startDist / 2;
+
+  const teamA = buildFormations(compA, unitById, settings, -1, halfDist);
+  const teamB = buildFormations(compB, unitById, settings, 1, halfDist);
+
+  const initialCostA = Math.max(1, teamA.reduce((s, f) => s + f.slotCost, 0));
+  const initialCostB = Math.max(1, teamB.reduce((s, f) => s + f.slotCost, 0));
+  const initialHpA = Math.max(1, teamA.reduce((s, f) => s + f.baseHp, 0));
+  const initialHpB = Math.max(1, teamB.reduce((s, f) => s + f.baseHp, 0));
+
+  const dt = 0.5;
+  const maxT = 200;
+  const MELEE_SATURATION_CAP = 12;
+  const record = !!options?.recordTrace;
+  const trace: ArmyBattleTracePoint[] = [];
+
+  const computeSurvivingCost = (team: SimFormation[]) =>
+    team.reduce((s, f) => s + (f.hp > 0 ? f.slotCost * (f.hp / f.baseHp) : 0), 0);
+
+  let t = 0;
+  for (; t <= maxT; t += dt) {
+    const aliveA = teamA.filter((f) => f.hp > 0);
+    const aliveB = teamB.filter((f) => f.hp > 0);
+
+    if (record && (Math.round(t * 2) % 2 === 0 || aliveA.length === 0 || aliveB.length === 0)) {
+      const hpSumA = aliveA.reduce((s, f) => s + f.hp, 0);
+      const hpSumB = aliveB.reduce((s, f) => s + f.hp, 0);
+      trace.push({
+        t,
+        survivingCostA: Math.round(computeSurvivingCost(teamA)),
+        survivingCostB: Math.round(computeSurvivingCost(teamB)),
+        hpPctA: Math.round((hpSumA / initialHpA) * 1000) / 10,
+        hpPctB: Math.round((hpSumB / initialHpB) * 1000) / 10,
+        aliveSquadsA: aliveA.reduce((s, f) => s + f.count, 0),
+        aliveSquadsB: aliveB.reduce((s, f) => s + f.count, 0),
+      });
+    }
+
+    if (aliveA.length === 0 || aliveB.length === 0) break;
+
+    const stepSide = (attackers: SimFormation[], defenders: SimFormation[], dir: 1 | -1) => {
+      const dmgQueue = new Map<SimFormation, number>();
+
+      for (const atk of attackers) {
+        const target = pickTarget(atk, defenders);
+        if (!target) continue;
+
+        const dist = Math.abs(atk.pos - target.pos);
+        const inMelee = dist <= MELEE_RANGE;
+        let moving = false;
+
+        if (!inMelee) {
+          const desiredDist = atk.isBackline ? Math.max(MELEE_RANGE + 4, atk.unit.range * 0.88) : MELEE_RANGE;
+          if (dist > desiredDist) {
+            const speed = atk.isBackline ? atk.unit.speed : atk.unit.chargeSpeed;
+            const step = Math.min(dist - MELEE_RANGE, speed * dt);
+            atk.pos += dir * step;
+            moving = step > 0.05;
+          }
+        }
+
+        const newDist = Math.abs(atk.pos - target.pos);
+        const nowMelee = newDist <= MELEE_RANGE;
+        const aliveModelsAtk = Math.max(1, Math.ceil((atk.hp / atk.baseHp) * atk.initModels));
+        const aliveModelsDef = Math.max(1, Math.ceil((target.hp / target.baseHp) * target.initModels));
+        const scale = atk.unit.models > 1 ? (aliveModelsAtk / atk.initModels) * atk.count : atk.count;
+        const effectiveCount = nowMelee ? Math.min(scale, MELEE_SATURATION_CAP) : scale;
+
+        // Explosion à usage unique pour Bomb Squig Horde
+        if (atk.unit.name.includes('Bomb Squig') && nowMelee) {
+          const burst = 1400 * atk.count;
+          dmgQueue.set(target, (dmgQueue.get(target) ?? 0) + burst);
+          atk.damageDealt += burst;
+          atk.hp = 0;
+          atk.eliminatedAt = t;
+          continue;
+        }
+
+        const defInCover = target.canCover && !nowMelee && target.isBackline;
+        const dps = squadDpsVs(
+          atk.unit,
+          target.unit,
+          newDist,
+          moving,
+          nowMelee,
+          defInCover,
+          atk.wargearIdx,
+          target.wargearIdx,
+          aliveModelsDef,
+          atk.hasShred ? 1 : 0
+        );
+        const dmg = dps * effectiveCount * dt;
+        if (dmg > 0) {
+          dmgQueue.set(target, (dmgQueue.get(target) ?? 0) + dmg);
+          atk.damageDealt += dmg;
+        }
+      }
+
+      return dmgQueue;
+    };
+
+    const dmgOnB = stepSide(aliveA, aliveB, 1);
+    const dmgOnA = stepSide(aliveB, aliveA, -1);
+
+    for (const [target, dmg] of dmgOnB) {
+      target.hp -= dmg;
+      if (target.hp <= 0 && target.eliminatedAt === null) {
+        target.hp = 0;
+        target.eliminatedAt = t;
+      }
+    }
+    for (const [target, dmg] of dmgOnA) {
+      target.hp -= dmg;
+      if (target.hp <= 0 && target.eliminatedAt === null) {
+        target.hp = 0;
+        target.eliminatedAt = t;
+      }
+    }
+
+    // Passifs de régénération (Réanimation Nécron + régénération passive)
+    if (settings.useFactionPassives) {
+      for (const f of [...aliveA, ...aliveB]) {
+        if (f.hp <= 0 || f.hp >= f.baseHp) continue;
+        if (f.unit.regenModelSec) {
+          f.regenTimer += dt;
+          if (f.regenTimer >= f.unit.regenModelSec) {
+            f.regenTimer -= f.unit.regenModelSec;
+            const heal = Math.min(f.baseHp - f.hp, f.hpPerModel * Math.max(1, Math.min(4, f.count)));
+            f.hp += heal;
+          }
+        }
+        if (f.unit.regenHpSec > 0) {
+          f.hp = Math.min(f.baseHp, f.hp + f.unit.regenHpSec * f.count * dt);
+        }
+      }
+    }
+  }
+
+  const survivingCostA = computeSurvivingCost(teamA);
+  const survivingCostB = computeSurvivingCost(teamB);
+  const margin = survivingCostA / initialCostA - survivingCostB / initialCostB;
+
+  const toReport = (f: SimFormation): ArmyBattleSlotReport => ({
+    unitId: f.unit.id,
+    wargearIdx: f.wargearIdx,
+    initialCount: f.count,
+    survivingHpPct: Math.round((Math.max(0, f.hp) / f.baseHp) * 1000) / 10,
+    damageDealt: Math.round(f.damageDealt),
+    eliminatedAt: f.eliminatedAt,
+  });
+
+  return {
+    winner: margin > 0.01 ? 'A' : margin < -0.01 ? 'B' : 'draw',
+    margin: Math.round(margin * 1000) / 1000,
+    duration: Math.round(t * 10) / 10,
+    initialCostA: Math.round(initialCostA),
+    initialCostB: Math.round(initialCostB),
+    survivingCostA: Math.round(survivingCostA),
+    survivingCostB: Math.round(survivingCostB),
+    slotsA: teamA.map(toReport),
+    slotsB: teamB.map(toReport),
+    trace,
+  };
+}

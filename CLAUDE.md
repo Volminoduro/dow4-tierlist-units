@@ -14,21 +14,22 @@ même idée globale, adaptée au jeu.
 
 ### Décisions du propriétaire pour DoW4
 - **Le modèle est celui de Dawn of War IV**, pas une copie du simulateur TWW3 : les règles propres au jeu priment (renforcement, équipements/armes d'escouade, armure, couvert, capacités, ressources).
-- **Pour l'instant : uniquement la tier list** (et le laboratoire de duels / base d'unités associés). Pas de combat d'armées, de compositions ni de profil de campagne.
+- **Tier list + feuille de route étendue** : socle Tier List / Laboratoire de duels / Base d'unités en place, avec préparation des **variantes d'équipements (wargear)** (mode « meilleur équipement par unité ») et des **compositions d'armée & classement Elo des factions** (comme sur `tww3-tierlist-units`).
 - **La tier list se déduit de duels** (unité contre unité) selon les règles DoW4, dans deux modes, comme sur TWW3 : **à coût de ressources égal** (mêmes ressources dépensées de chaque côté) et **sans compter les ressources** : on ignore alors le coût, mais le jeu impose une **limite de population**, et c'est elle qui borne chaque camp (autant d'exemplaires que la limite de population le permet, comme le « 20 contre 20 » de TWW3).
-- Objectif de la tier list : pour chaque unité, savoir (1) **à quoi elle sert** (typologie d'usage), (2) **combien elle coûte** (production, renforcement, équipements), (3) **si elle est rentable** (efficacité par coût).
-- Les catégories du jeu diffèrent de TWW3 : **types d'armure** (infanterie, véhicule, etc.), types de dégâts, infanterie / véhicule / monstre... à reprendre telles que le jeu les définit.
+- Objectif de la tier list : pour chaque unité, savoir (1) **à quoi elle sert** (6 typologies DoW4 : Anti-Infanterie, Anti-Inf. lourde, Anti-Véhicule, Ligne de front, Appui feu, Mobilité), (2) **combien elle coûte** (production, renforcement, équipements), (3) **si elle est rentable** (efficacité par coût).
+- Les catégories du jeu diffèrent de TWW3 : 4 catégories d'armure actives (`Infantry`, `Heavy infantry`, `Vehicle`, `Monster`), sans catégories fantômes (`Hero` / `Anti-Monst.` retirés de l'UI).
 
 ### Architecture actuelle (branche `main`)
 - Application React + TypeScript + Tailwind CSS compilée par Vite (`npm run build` → `dist/`, `base: './'`).
 - Données d'unités dans `src/data/dow4Units.ts`, métadonnées dans `src/data/dow4Metadata.ts`, assets officiels dans `src/assets/game/`.
-- Simulateur de duels DoW4 dans `src/sim/dow4Sim.ts`.
+- Simulateur de duels DoW4 dans `src/sim/dow4Sim.ts` (formule `squadDpsVs` partagée).
+- Socle **compositions d'armée** dans `src/sim/armySim.ts` et `src/types/dow4.ts` : validation (budget / limite de pop / max 1 Commandant / équipements), répartition par rôle, simulation multi-unités (`simulateArmyBattle`) et Elo — prêt pour un futur onglet Combat / Compositions et un générateur de pool (`tools/build_comps`).
 - Déploiement statique sur GitHub Pages via `.github/workflows/deploy.yml` (Source : **GitHub Actions**).
 
-### Encore à affiner
-- Mise à jour des données d'unités dès que les fichiers du jeu (ou patchs) sont fournis par le propriétaire.
-- Affinage du simulateur de duel DoW4 (renforcement en cours de combat, équipements, armure, couvert, capacités).
-- Ajustement éventuel des typologies d'usage, factions et modes de jeu visés.
+### Prochaines étapes
+- Explorer les équipements (`wargear`) par unité : distinguer upgrades simulables vs capacités/auras, ajouter l'évaluation des variantes dans la tier list et une option « meilleur équipement uniquement ».
+- Construire l'interface **Compositions d'armée / Combat d'armées** et l'apprentissage du pool Elo des factions (cadre budget ressources + cadre limite de population) au-dessus de `src/sim/armySim.ts`.
+- Affiner le simulateur DoW4 (renforcement en cours de combat, couvert, capacités actives, patchs d'équilibrage).
 
 ## Conventions (reprises de TWW3)
 - Interface, commentaires et messages de commit en **français**.

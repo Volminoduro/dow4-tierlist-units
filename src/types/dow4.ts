@@ -1,6 +1,8 @@
 export type FactionId = 'space-marines' | 'orks' | 'necrons' | 'adeptus-mechanicus';
 
-export type ArmourType = 'Infantry' | 'Heavy infantry' | 'Vehicle' | 'Monster' | 'Hero';
+export type ArmourType = 'Infantry' | 'Heavy infantry' | 'Vehicle' | 'Monster';
+
+export type WeaponTargetType = ArmourType | 'Hero' | 'Structure';
 
 export type UnitSize = 'Small' | 'Regular' | 'Big';
 
@@ -14,7 +16,6 @@ export type UsageKey =
   | 'antiInfantry'
   | 'antiHeavy'
   | 'antiVehicle'
-  | 'antiMonster'
   | 'frontline'
   | 'ranged'
   | 'mobility';
@@ -35,7 +36,7 @@ export interface WeaponProfile {
   armourShred?: number;
   hitChance: { Small: number; Regular: number; Big: number } | null;
   isCharge: boolean;
-  mults: Partial<Record<ArmourType | 'Structure', number>>;
+  mults: Partial<Record<WeaponTargetType, number>>;
 }
 
 export interface WargearOption {
@@ -117,17 +118,14 @@ export interface UnitDuelSummary {
   popSlots: number;
   winRate: number;
   avgMargin: number;
-  efficiency: number; // winRate relative to cost/pop
   tier: TierGrade;
   vsArmour: Record<ArmourType, number | null>;
   dpsPer100Cost: Record<ArmourType, number>;
-  isRangedPrimary: boolean;
   anti: Array<{ key: UsageKey; pct: number }>;
   usagePct: Record<UsageKey, number>;
   best: DuelOpponentResult[];
   worst: DuelOpponentResult[];
   ehp: number;
-  excludedReason?: string;
 }
 
 export interface DuelTracePoint {
@@ -154,4 +152,131 @@ export interface DetailedDuelResult {
   reanimatedA: number;
   reanimatedB: number;
   trace: DuelTracePoint[];
+}
+
+/* ---------- Équipements (Wargear) & Variantes ---------- */
+
+export type WargearDisplayMode = 'base' | 'best' | 'all';
+
+export interface UnitLoadout {
+  unitId: string;
+  /** Index dans unit.wargear, ou -1 pour l'équipement de base */
+  wargearIdx: number;
+}
+
+/* ---------- Compositions d'armée & Classement Elo ---------- */
+
+export type ArmyFrame = 'budget' | 'pop';
+
+export interface ArmySlot {
+  unitId: string;
+  count: number;
+  /** Index dans unit.wargear, ou -1 / omis pour l'équipement de base */
+  wargearIdx?: number;
+}
+
+export interface ArmyComposition {
+  id: string;
+  name?: string;
+  faction: FactionId;
+  slots: ArmySlot[];
+}
+
+export interface ArmyConstraints {
+  frame: ArmyFrame;
+  /** Budget maximal en Réquisition équivalente (utilisé si frame === 'budget') */
+  maxBudget: number;
+  /** Limite de population du mode de jeu (200 en 1v1/2v2, 180 en 3v3) */
+  popCap: 200 | 180;
+  /** Nombre maximal de Commandants autorisés par armée (1 par défaut dans DoW4) */
+  maxCommanders: number;
+  /** Plafond optionnel d'exemplaires identiques d'une même unité */
+  maxCopiesPerUnit?: number;
+}
+
+export interface ArmyValidation {
+  valid: boolean;
+  errors: string[];
+  totalCost: number;
+  totalPop: number;
+  totalReq: number;
+  totalPow: number;
+  totalDom: number;
+  maxWaaaghReq: number;
+  commanderCount: number;
+  squadCount: number;
+}
+
+export interface ArmyRoleBreakdown {
+  armourCostShare: Record<ArmourType, number>;
+  rangedCostShare: number;
+  meleeCostShare: number;
+  totalEhp: number;
+  totalRangedDps: number;
+  totalMeleeDps: number;
+}
+
+export interface ArmyBattleTracePoint {
+  t: number;
+  survivingCostA: number;
+  survivingCostB: number;
+  hpPctA: number;
+  hpPctB: number;
+  aliveSquadsA: number;
+  aliveSquadsB: number;
+}
+
+export interface ArmyBattleSlotReport {
+  unitId: string;
+  wargearIdx: number;
+  initialCount: number;
+  survivingHpPct: number;
+  damageDealt: number;
+  eliminatedAt: number | null;
+}
+
+export interface ArmyBattleResult {
+  winner: 'A' | 'B' | 'draw';
+  margin: number;
+  duration: number;
+  initialCostA: number;
+  initialCostB: number;
+  survivingCostA: number;
+  survivingCostB: number;
+  slotsA: ArmyBattleSlotReport[];
+  slotsB: ArmyBattleSlotReport[];
+  trace: ArmyBattleTracePoint[];
+}
+
+export interface ArmyPoolEntry {
+  id: string;
+  key: string;
+  faction: FactionId;
+  slots: ArmySlot[];
+  elo: number;
+  games: number;
+  wins: number;
+  losses: number;
+  draws: number;
+  totalCost: number;
+  totalPop: number;
+}
+
+export interface FactionMetaRanking {
+  faction: FactionId;
+  elo: number;
+  bestCompId: string | null;
+  bestVs: Array<{ faction: FactionId; margin: number }>;
+  worstVs: Array<{ faction: FactionId; margin: number }>;
+}
+
+export interface ArmyCompsPool {
+  version: number;
+  frame: ArmyFrame;
+  budget: number;
+  popCap: 200 | 180;
+  updatedAt: string;
+  unitFingerprint: string;
+  entries: ArmyPoolEntry[];
+  factionMatrix: Partial<Record<FactionId, Partial<Record<FactionId, number>>>>;
 }

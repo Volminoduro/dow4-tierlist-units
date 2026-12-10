@@ -1,13 +1,14 @@
 import { useMemo, useState } from 'react';
 import { Search } from 'lucide-react';
 import {
+  ARMOUR_TYPES,
   FACTIONS,
   FACTION_ORDER,
   TIER_STYLE,
   labelArmour,
   labelRole,
 } from '../data/dow4Metadata';
-import { computeBaseCost, computeEffectiveHp } from '../sim/dow4Sim';
+import { computeBaseCost, computeEffectiveHp, isCommander } from '../sim/dow4Sim';
 import type {
   ArmourType,
   Dow4Unit,
@@ -115,7 +116,7 @@ export function UnitsDatabaseView({
             className="rounded-sm border border-[#2D3340] bg-[#090B0F] px-3 py-1.5 text-xs text-stone-200 focus:border-[#C99B3B]/70 focus:outline-none"
           >
             <option value="all">{lang === 'fr' ? 'Toutes armures' : 'All Armour Types'}</option>
-            {(['Infantry', 'Heavy infantry', 'Vehicle', 'Monster', 'Hero'] as ArmourType[]).map((at) => (
+            {ARMOUR_TYPES.map((at) => (
               <option key={at} value={at}>
                 {labelArmour(at, lang)}
               </option>
@@ -265,7 +266,7 @@ export function UnitsDatabaseView({
                     </span>
                   </td>
                   <td className="py-2 px-3 text-right font-mono-num text-stone-300">
-                    {u.pop === 0 ? 'Cmd' : u.pop}
+                    {u.pop === 0 ? 'Cmd' : isCommander(u) ? `${u.pop} · Cmd` : u.pop}
                   </td>
                   <td className="py-2 px-3 text-right font-mono-num text-stone-200">{u.hp.toLocaleString()}</td>
                   <td className="py-2 px-3 text-right font-mono-num text-[#F0CA73]/90">{ehp.toLocaleString()}</td>

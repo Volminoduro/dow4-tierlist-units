@@ -11,9 +11,10 @@ Une **tier list des unités**. Pour chaque unité, on veut savoir :
 
 ## Périmètre
 
-- **Pour l'instant : la tier list seulement** (avec laboratoire de duels, fiches d'unités et méthodologie). Pas de combat d'armées, de compositions ni de profil de campagne.
+- **Actuellement en place :** tier list, base d'unités, laboratoire de duels et méthodologie.
+- **Structure préparée (`src/sim/armySim.ts`, `src/types/dow4.ts`) :** variantes d'équipements (*wargear*) et compositions d'armée (validation budget / limite de population / Commandant, répartition par rôle, simulation multi-unités et classement Elo des factions).
 - Le modèle est celui de **Dawn of War IV**, pas une copie du simulateur de TWW3. Les règles du jeu priment : renforcement, équipements et armes d'escouade, armure, couvert, capacités, ressources.
-- Les catégories sont celles du jeu (types d'armure, infanterie, véhicule, etc.), pas celles de TWW3.
+- Les catégories sont celles du jeu (`Infantry`, `Heavy infantry`, `Vehicle`, `Monster`), sans reliquats TWW3.
 
 ## Méthode : des duels, dans deux modes
 

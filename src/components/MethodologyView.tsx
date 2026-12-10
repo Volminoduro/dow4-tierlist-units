@@ -87,7 +87,7 @@ export function MethodologyView({ lang }: MethodologyViewProps) {
             <strong className="text-stone-100">Spécialistes de mêlée :</strong> les unités marquées spécialistes de mêlée subissent ×0,7 dégâts au corps à corps.
           </li>
           <li>
-            <strong className="text-stone-100">Multiplicateurs d’armure & Taille :</strong> chaque arme applique ses multiplicateurs exacts contre Infanterie, Infanterie lourde, Véhicule, Monstre et Héros, ainsi que ses chances de toucher selon la taille (Small / Regular / Big).
+            <strong className="text-stone-100">Multiplicateurs d’armure & Taille :</strong> chaque arme applique ses multiplicateurs exacts contre Infanterie, Infanterie lourde, Véhicule et Monstre, ainsi que ses chances de toucher selon la taille (Regular / Big). Les armes disposant de modes de tir alternatifs (ex. Heat Ray) sélectionnent automatiquement le mode le plus efficace à la distance courante.
           </li>
           <li>
             <strong className="text-stone-100">Perte de figurines & Armes de zone :</strong> les dégâts d’une escouade baissent au rythme des figurines perdues ; les armes à souffle/explosion (« each model hit » / blast) multiplient leur impact sur les escouades nombreuses.
@@ -101,7 +101,7 @@ export function MethodologyView({ lang }: MethodologyViewProps) {
       <section className="space-y-2 border-t border-[#252A36] pt-4">
         <h2 className="font-display text-xl font-bold text-stone-100">3. Typologies d’usage & Tiers S → F</h2>
         <p>
-          Les rangs <strong className="text-[#F0CA73]">S → F</strong> reflètent le centile du taux de victoire et de la marge moyenne en duel. Les 7 typologies d’usage (Anti-Infanterie, Anti-Infanterie lourde, Anti-Véhicule, Anti-Monstre/Cmd, Ligne de front, Appui feu, Choc & Mobilité) sont calculées en centiles (0–100) afin d’identifier instantanément le rôle optimal et la rentabilité de chaque unité.
+          Les rangs <strong className="text-[#F0CA73]">S → F</strong> reflètent le centile du taux de victoire et de la marge moyenne en duel. Les 6 typologies d’usage (Anti-Infanterie, Anti-Infanterie lourde, Anti-Véhicule, Ligne de front, Appui feu, Choc & Mobilité) sont calculées en centiles (0–100) afin d’identifier instantanément le rôle optimal et la rentabilité de chaque unité.
         </p>
       </section>
     </div>

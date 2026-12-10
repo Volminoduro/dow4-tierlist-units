@@ -14,6 +14,7 @@ import {
   computeBaseCost,
   computeEffectiveCost,
   computeEffectiveHp,
+  isCommander,
   planDuel,
   simulateDuel,
 } from '../sim/dow4Sim';
@@ -308,7 +309,11 @@ export function UnitDetailDrawer({
                 {c.population}
               </span>
               <span className="font-mono-num text-stone-200">
-                {unit.pop === 0 ? '0 (Commandant · max 1)' : `${unit.pop} (${sum?.popSlots}× à ${settings.popCap} pop)`}
+                {unit.pop === 0
+                  ? '0 (Commandant · max 1)'
+                  : isCommander(unit)
+                    ? `${unit.pop} (Commandant · max 1)`
+                    : `${unit.pop} (${sum?.popSlots}× à ${settings.popCap} pop)`}
               </span>
             </div>
             <div className="flex justify-between py-2">
