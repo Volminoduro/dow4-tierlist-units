@@ -67,6 +67,8 @@ export interface CompMetaSnapshot {
   constraints: ArmyConstraints;
   generationsRun: number;
   totalBattlesSimulated: number;
+  /** Toutes les compositions classées globalement par Elo décroissant (toutes factions confondues) */
+  allComps: RankedArmyComp[];
   factions: FactionCompReport[];
   /** Matrice inter-factions : champion de la ligne vs champion de la colonne (marge nette) */
   factionMatrix: Record<FactionId, Record<FactionId, number>>;
@@ -199,9 +201,9 @@ function fillArmy(
 
   const regulars = candidates.filter((c) => !c.isCmd);
   const preferred = filterFn ? regulars.filter(filterFn) : regulars;
-  const maxCopy = constraints.maxCopiesPerUnit ?? 12;
+  const maxCopy = constraints.maxCopiesPerUnit ?? Number.POSITIVE_INFINITY;
 
-  for (let guard = 0; guard < 60; guard++) {
+  for (let guard = 0; guard < 80; guard++) {
     const pool = (preferred.length > 0 && rnd() < 0.82 ? preferred : regulars).filter((c) => {
       const cur = counts.get(c.unit.id)?.count ?? 0;
       const unitCap = c.isUniqueLimit ? 1 : maxCopy;
@@ -391,14 +393,14 @@ export function runFactionCompOptimization(
       }
 
       scored.sort((a, b) => b.score - a.score);
-      // Conserver les 6 meilleures compositions distinctes dans le pool
-      const kept = scored.slice(0, 6);
+      // Conserver les 8 meilleures compositions distinctes dans le pool
+      const kept = scored.slice(0, 8);
       pools[f] = new Map(kept.map((x) => [x.key, x.slots]));
       champions[f] = kept.slice(0, 2).map((x) => x.slots);
     }
   }
 
-  // Tournoi final inter-factions sur le Top 3 de chaque faction + calcul Elo
+  // Tournoi final inter-factions sur le Top 5 de chaque faction (20 compos au total) + calcul Elo
   interface FinalEntry {
     id: string;
     key: string;
@@ -413,7 +415,7 @@ export function runFactionCompOptimization(
   const finalEntries: FinalEntry[] = [];
   for (const f of FACTION_ORDER) {
     let rank = 1;
-    for (const [key, slots] of [...pools[f].entries()].slice(0, 3)) {
+    for (const [key, slots] of [...pools[f].entries()].slice(0, 5)) {
       finalEntries.push({
         id: `${f}_comp_${rank}`,
         key,
@@ -571,10 +573,15 @@ export function runFactionCompOptimization(
 
   reports.sort((a, b) => b.elo - a.elo || b.avgMargin - a.avgMargin);
 
+  const allComps: RankedArmyComp[] = reports
+    .flatMap((r) => r.topComps)
+    .sort((a, b) => b.elo - a.elo || b.avgMargin - a.avgMargin || b.winRate - a.winRate);
+
   return {
     constraints,
     generationsRun: (previousSnapshot?.generationsRun ?? 0) + generations,
     totalBattlesSimulated,
+    allComps,
     factions: reports,
     factionMatrix,
   };
