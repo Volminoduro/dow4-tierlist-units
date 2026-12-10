@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Search } from 'lucide-react';
+import { Search, X } from 'lucide-react';
 import {
   ARMOUR_TYPES,
   FACTIONS,
@@ -132,57 +132,142 @@ export function UnitsDatabaseView({
     }
   };
 
+  const hasActiveFilters = factionFilter !== 'all' || armourFilter !== 'all' || query.trim().length > 0;
+
   return (
     <div className="space-y-4">
-      <div className="dow-panel flex flex-wrap items-center justify-between gap-3 rounded-md p-4">
-        <div className="flex flex-wrap items-center gap-3">
-          <select
-            value={factionFilter}
-            onChange={(e) => setFactionFilter(e.target.value as FactionId | 'all')}
-            className="rounded-sm border border-[#2D3340] bg-[#090B0F] px-3 py-1.5 text-xs text-stone-200 focus:border-[#C99B3B]/70 focus:outline-none"
+      <div className="dow-panel rounded-md p-3.5 space-y-2.5">
+        {/* Row 1: Factions with crests */}
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="font-display text-[11px] font-bold uppercase tracking-wider text-[#E2BC6B] mr-1 min-w-[66px]">
+            Faction
+          </span>
+          <button
+            type="button"
+            onClick={() => setFactionFilter('all')}
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-sm text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+              factionFilter === 'all'
+                ? 'bg-gradient-to-r from-[#8C1D18]/45 to-[#C99B3B]/20 text-[#F2D58E] border border-[#C99B3B]/65 font-semibold'
+                : 'bg-[#151A23] text-stone-300 border border-[#242A36] hover:border-[#4D3F27]'
+            }`}
           >
-            <option value="all">{lang === 'fr' ? 'Toutes les factions' : 'All Factions'}</option>
-            {FACTION_ORDER.map((f) => (
-              <option key={f} value={f}>
-                {lang === 'fr' ? FACTIONS[f].nameFr : FACTIONS[f].nameEn}
-              </option>
-            ))}
-          </select>
+            <span>{lang === 'fr' ? 'Toutes les factions' : 'All Factions'}</span>
+            <span className="font-mono-num text-[10px] text-stone-400">4</span>
+          </button>
+          {FACTION_ORDER.map((fid) => {
+            const fm = FACTIONS[fid];
+            const active = factionFilter === fid;
+            return (
+              <button
+                key={fid}
+                type="button"
+                onClick={() => setFactionFilter(active ? 'all' : fid)}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-sm text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                  active
+                    ? 'bg-gradient-to-r from-[#8C1D18]/45 to-[#C99B3B]/20 text-[#F2D58E] border border-[#C99B3B]/65 font-semibold'
+                    : 'bg-[#151A23] text-stone-300 border border-[#242A36] hover:border-[#4D3F27]'
+                }`}
+              >
+                <img
+                  src={fm.crestPath}
+                  alt=""
+                  aria-hidden="true"
+                  referrerPolicy="no-referrer"
+                  className="w-4 h-4 object-contain shrink-0"
+                />
+                <span>{lang === 'fr' ? fm.nameFr : fm.nameEn}</span>
+              </button>
+            );
+          })}
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={() => {
+                setFactionFilter('all');
+                setArmourFilter('all');
+                setQuery('');
+              }}
+              className="ml-auto inline-flex items-center gap-1 rounded-sm border border-[#4D3F27] bg-[#17130C] px-2 py-1 text-[11px] font-medium text-[#E6C070] hover:border-[#C99B3B] hover:text-[#F7DF9E] transition-colors cursor-pointer"
+            >
+              <X className="w-3 h-3" />
+              <span>{lang === 'fr' ? 'Effacer' : 'Clear'}</span>
+            </button>
+          )}
+        </div>
 
-          <select
-            value={armourFilter}
-            onChange={(e) => setArmourFilter(e.target.value as ArmourType | 'all')}
-            className="rounded-sm border border-[#2D3340] bg-[#090B0F] px-3 py-1.5 text-xs text-stone-200 focus:border-[#C99B3B]/70 focus:outline-none"
+        {/* Row 2: Armour pills */}
+        <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-[#222733]">
+          <span className="font-display text-[11px] font-bold uppercase tracking-wider text-[#E2BC6B] mr-1 min-w-[66px]">
+            {lang === 'fr' ? 'Armure' : 'Armour'}
+          </span>
+          <button
+            type="button"
+            onClick={() => setArmourFilter('all')}
+            className={`px-2.5 py-1 rounded-sm text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+              armourFilter === 'all'
+                ? 'bg-stone-200 text-[#090B0E] font-semibold'
+                : 'bg-[#161B25] text-stone-300 border border-[#242A36] hover:border-[#4D3F27]'
+            }`}
           >
-            <option value="all">{lang === 'fr' ? 'Toutes armures' : 'All Armour Types'}</option>
-            {ARMOUR_TYPES.map((at) => (
-              <option key={at} value={at}>
-                {labelArmour(at, lang)}
-              </option>
-            ))}
-          </select>
+            {lang === 'fr' ? 'Toutes' : 'All'}
+          </button>
+          {ARMOUR_TYPES.map((at) => {
+            const active = armourFilter === at;
+            return (
+              <button
+                key={at}
+                type="button"
+                onClick={() => setArmourFilter(active ? 'all' : at)}
+                className={`px-2.5 py-1 rounded-sm text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                  active
+                    ? 'bg-gradient-to-b from-[#DFB763] to-[#A67E32] text-[#090B0E] font-semibold'
+                    : 'bg-[#161B25] text-stone-300 border border-[#242A36] hover:border-[#4D3F27]'
+                }`}
+              >
+                {labelArmour(at, lang, true)}
+              </button>
+            );
+          })}
+        </div>
 
-          <div className="relative min-w-[200px]">
+        {/* Row 3: Search + Count + Show All Columns */}
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-2.5 border-t border-[#222733]">
+          <div className="relative flex-1 min-w-[200px] max-w-sm">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-stone-500" />
             <input
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={lang === 'fr' ? 'Filtrer par nom ou rôle…' : 'Filter by name or role…'}
-              className="w-full rounded-sm border border-[#2D3340] bg-[#090B0F] pl-8 pr-3 py-1.5 text-xs text-stone-100 placeholder:text-stone-500 focus:border-[#C99B3B]/70 focus:outline-none"
+              className="w-full rounded-sm border border-[#2D3340] bg-[#090B0F] pl-8 pr-7 py-1.5 text-xs text-stone-100 placeholder:text-stone-500 focus:border-[#C99B3B]/70 focus:outline-none"
             />
+            {query && (
+              <button
+                type="button"
+                onClick={() => setQuery('')}
+                aria-label={lang === 'fr' ? 'Effacer la recherche' : 'Clear search'}
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-stone-500 hover:text-stone-200 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+
+          <div className="flex items-center gap-4">
+            <span className="font-mono-num text-xs text-stone-400">
+              {sorted.length} / {units.length} {lang === 'fr' ? 'unités' : 'units'}
+            </span>
+            <label className="flex items-center gap-2 text-xs text-stone-300 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={showAllCols}
+                onChange={(e) => setShowAllCols(e.target.checked)}
+                className="accent-[#D4A853]"
+              />
+              <span>{lang === 'fr' ? 'Afficher toutes les colonnes' : 'Show all columns'}</span>
+            </label>
           </div>
         </div>
-
-        <label className="flex items-center gap-2 text-xs text-stone-300 cursor-pointer">
-          <input
-            type="checkbox"
-            checked={showAllCols}
-            onChange={(e) => setShowAllCols(e.target.checked)}
-            className="accent-[#D4A853]"
-          />
-          <span>{lang === 'fr' ? 'Afficher toutes les colonnes' : 'Show all columns'}</span>
-        </label>
       </div>
 
       <div className="dow-panel rounded-md overflow-x-auto max-h-[78vh]">

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { ChevronUp } from 'lucide-react';
 import { ArmyBattleView } from './components/ArmyBattleView';
 import { CompositionsView } from './components/CompositionsView';
 import { DuelLabView } from './components/DuelLabView';
@@ -42,6 +43,7 @@ export default function App() {
 
   const [selectedVariantId, setSelectedVariantId] = useState<string | null>(null);
   const [pinnedVariantId, setPinnedVariantId] = useState<string | null>(null);
+  const [showBackToTop, setShowBackToTop] = useState<boolean>(false);
   const [duelLabUnits, setDuelLabUnits] = useState<{
     a: string | null;
     wargearA?: number;
@@ -239,6 +241,14 @@ export default function App() {
     return () => document.removeEventListener('click', onDocClick);
   }, [selectedVariantId]);
 
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onScroll = () => setShowBackToTop(window.scrollY > 420);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
   const handleTogglePin = (variantId: string) => {
     setPinnedVariantId((prev) => (prev === variantId ? null : variantId));
   };
@@ -256,19 +266,23 @@ export default function App() {
   };
 
   return (
-    <div id="top" className="relative min-h-screen flex flex-col bg-[#090B0E] text-stone-100">
-      {/* Subtle Kronus gunmetal armor plate texture + Blood Ravens crimson vignette */}
+    <div
+      id="top"
+      data-faction={selectedFaction}
+      className="relative min-h-screen flex flex-col bg-[#080A0D] text-stone-100"
+    >
+      {/* Subtle Kronus gunmetal armor plate texture + dynamic faction HUD radial vignette */}
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-0 z-0 opacity-[0.11] bg-cover bg-center"
+        className="pointer-events-none fixed inset-0 z-0 opacity-[0.12] bg-cover bg-center"
         style={{ backgroundImage: "url('./src/assets/images/dow4_metal_texture_1796894805703.jpg')" }}
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-0 z-0"
+        className="pointer-events-none fixed inset-0 z-0 transition-all duration-500"
         style={{
           background:
-            'radial-gradient(ellipse 85% 42% at 50% 0%, rgba(145, 28, 24, 0.17), transparent 72%)',
+            'radial-gradient(ellipse 85% 44% at 50% 0%, var(--hud-glow), transparent 72%)',
         }}
       />
 
@@ -277,6 +291,7 @@ export default function App() {
         onSelectTab={setActiveTab}
         lang={lang}
         onToggleLang={() => setLang((l) => (l === 'fr' ? 'en' : 'fr'))}
+        settings={settings}
       />
 
       <main className="relative z-10 mx-auto w-full max-w-[1440px] flex-1 px-4 py-6 sm:px-6">
@@ -312,6 +327,7 @@ export default function App() {
               selectedVariantId={selectedVariantId}
               pinnedVariantId={pinnedVariantId}
               onSelectVariant={handleToggleSelectVariant}
+              onTogglePin={handleTogglePin}
               onClearAllFilters={clearAllFilters}
             />
           </div>
@@ -385,8 +401,47 @@ export default function App() {
         onTestInDuelLab={handleTestInDuelLab}
       />
 
+      {/* Floating HUD Back-to-Top button */}
+      {showBackToTop && (
+        <button
+          type="button"
+          onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+          title={lang === 'fr' ? 'Remonter en haut' : 'Back to top'}
+          aria-label={lang === 'fr' ? 'Remonter en haut' : 'Back to top'}
+          className={`fixed bottom-5 z-30 dow-chamfer-sm border border-[#6E542B] bg-[#131720]/95 px-2.5 py-2 text-[#E6C070] shadow-[0_8px_24px_rgba(0,0,0,0.7)] hover:border-[#E2BC6B] hover:text-[#FFF0C2] hover:bg-[#1B212E] transition-all cursor-pointer flex items-center gap-1 text-xs font-semibold ${
+            selectedVariantId ? 'right-5 sm:right-[448px]' : 'right-5'
+          }`}
+        >
+          <ChevronUp className="w-4 h-4" />
+          <span className="hidden sm:inline">{lang === 'fr' ? 'Haut' : 'Top'}</span>
+        </button>
+      )}
+
       <footer className="relative z-10 border-t border-[#2A241A] bg-[#07090C]/95 py-6 px-4 text-center text-xs text-stone-500">
-        <div className="mx-auto max-w-4xl space-y-1.5">
+        <div className="mx-auto max-w-4xl space-y-2">
+          <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[11px] text-stone-400">
+            <span>
+              <kbd className="rounded-xs border border-[#343B49] bg-[#131720] px-1.5 py-0.5 font-mono-num text-[10px] text-[#E6C070]">
+                /
+              </kbd>{' '}
+              {lang === 'fr' ? 'Rechercher' : 'Search'}
+            </span>
+            <span>
+              <kbd className="rounded-xs border border-[#343B49] bg-[#131720] px-1.5 py-0.5 font-mono-num text-[10px] text-[#E6C070]">
+                ←
+              </kbd>{' '}
+              <kbd className="rounded-xs border border-[#343B49] bg-[#131720] px-1.5 py-0.5 font-mono-num text-[10px] text-[#E6C070]">
+                →
+              </kbd>{' '}
+              {lang === 'fr' ? 'Unité préc. / suiv.' : 'Prev / next unit'}
+            </span>
+            <span>
+              <kbd className="rounded-xs border border-[#343B49] bg-[#131720] px-1.5 py-0.5 font-mono-num text-[10px] text-[#E6C070]">
+                Échap
+              </kbd>{' '}
+              {lang === 'fr' ? 'Fermer la fiche' : 'Close panel'}
+            </span>
+          </div>
           <p className="text-stone-400">
             {lang === 'fr'
               ? 'Warhammer 40,000: Dawn of War IV · Tier List analytique & simulateur de duels (63 unités d’escarmouche).'

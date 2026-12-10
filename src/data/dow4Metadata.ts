@@ -7,6 +7,7 @@ export interface FactionMeta {
   shortName: string;
   accent: string;
   crestPath: string;
+  bannerPath: string;
   mechanicTitleFr: string;
   mechanicTitleEn: string;
   mechanicDescFr: string;
@@ -23,6 +24,7 @@ export const FACTIONS: Record<FactionId, FactionMeta> = {
     shortName: 'SM',
     accent: '#D4A34A',
     crestPath: './src/assets/game/factions/space-marines.webp',
+    bannerPath: './src/assets/images/faction_space_marines_1796892595055.jpg',
     mechanicTitleFr: 'Armure du Mépris',
     mechanicTitleEn: 'Armour of Contempt',
     mechanicDescFr: 'Les escouades accumulent un bouclier de PV bonus (Armure du Mépris) lors des éliminations et pertes d’escouade. Équipements polyvalents et forte armure.',
@@ -37,6 +39,7 @@ export const FACTIONS: Record<FactionId, FactionMeta> = {
     shortName: 'ORK',
     accent: '#E07A3B',
     crestPath: './src/assets/game/factions/orks.webp',
+    bannerPath: './src/assets/images/faction_orks_1796892595098.jpg',
     mechanicTitleFr: 'Waaagh! & Marée Verte',
     mechanicTitleEn: 'Waaagh! & Green Tide',
     mechanicDescFr: 'Les seuils de Waaagh! débloquent les unités lourdes sans être dépensés. Effectifs nombreux à faible coût unitaire et spécialistes de mêlée.',
@@ -51,6 +54,7 @@ export const FACTIONS: Record<FactionId, FactionMeta> = {
     shortName: 'NEC',
     accent: '#34D399',
     crestPath: './src/assets/game/factions/necrons.webp',
+    bannerPath: './src/assets/images/faction_necrons_1796892593078.jpg',
     mechanicTitleFr: 'Dominion & Protocole de Réanimation',
     mechanicTitleEn: 'Dominion & Reanimation Protocols',
     mechanicDescFr: 'Économie unifiée en Dominion via la Matrice énergétique. L’infanterie régénère automatiquement ses figurines tombées au combat (+1 fig. / 14–20 s).',
@@ -65,6 +69,7 @@ export const FACTIONS: Record<FactionId, FactionMeta> = {
     shortName: 'ADM',
     accent: '#F87171',
     crestPath: './src/assets/game/factions/adeptus-mechanicus.webp',
+    bannerPath: './src/assets/images/faction_mechanicus_1796892596899.jpg',
     mechanicTitleFr: 'Réseau Noosphère & Sauvegardes Invulnérables',
     mechanicTitleEn: 'Noosphere Network & Invulnerable Saves',
     mechanicDescFr: 'Le réseau Noosphère réduit les coûts et optimise la cadence. De nombreuses unités disposent d’une sauvegarde invulnérable (10–20 %) contre la pénétration.',

@@ -680,7 +680,7 @@ export function ArmyBattleView({
 
               <svg
                 viewBox={`0 0 ${chart.W} ${chart.H}`}
-                className="w-full h-44 rounded-sm border border-[#232833] bg-[#090B0F] cursor-crosshair"
+                className="dow-auspex-grid w-full h-44 rounded-sm border border-[#2C3342] cursor-crosshair"
                 onMouseMove={(e) => {
                   const rect = e.currentTarget.getBoundingClientRect();
                   const relX = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));

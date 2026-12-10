@@ -126,7 +126,10 @@ export function DuelLabView({
       {/* Matchup Configurator */}
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_auto_1fr] gap-4 items-stretch">
         {/* Side A */}
-        <div className="dow-panel rounded-md p-4 space-y-3">
+        <div
+          className="dow-panel relative overflow-hidden rounded-md p-4 space-y-3"
+          style={{ borderTopColor: `${fmA.accent}99`, borderTopWidth: '2px' }}
+        >
           <div className="flex items-start gap-3">
             <div className="relative shrink-0">
               <UnitPortrait unit={unitA} className="dow-chamfer-sm w-12 h-16 border border-sky-500/40" />
@@ -286,7 +289,10 @@ export function DuelLabView({
         </div>
 
         {/* Side B */}
-        <div className="dow-panel rounded-md p-4 space-y-3">
+        <div
+          className="dow-panel relative overflow-hidden rounded-md p-4 space-y-3"
+          style={{ borderTopColor: `${fmB.accent}99`, borderTopWidth: '2px' }}
+        >
           <div className="flex items-start gap-3">
             <div className="relative shrink-0">
               <UnitPortrait unit={unitB} className="dow-chamfer-sm w-12 h-16 border border-red-500/40" />
@@ -561,7 +567,7 @@ export function DuelLabView({
             </div>
             <svg
               viewBox={`0 0 ${chartPaths.W} ${chartPaths.H}`}
-              className="w-full h-44 rounded-sm border border-[#232833] bg-[#090B0F]"
+              className="dow-auspex-grid w-full h-44 rounded-sm border border-[#2C3342]"
               role="img"
               aria-label="Combat HP curve"
             >
