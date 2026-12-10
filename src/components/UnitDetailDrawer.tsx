@@ -343,49 +343,66 @@ export function UnitDetailDrawer({
             {c.costBreakdown}
           </h3>
           <div className="divide-y divide-[#232833] rounded-sm border border-[#272D38] bg-[#141822] px-3">
-            <div className="flex justify-between py-2">
-              <span className="text-stone-400">{c.productionCost}</span>
-              <span className="inline-flex items-center gap-2 font-mono-num text-stone-200">
-                {eff.dom > 0 ? (
-                  <span className="inline-flex items-center gap-1">
-                    <ResourceIcon kind="dom" className="w-3.5 h-3.5" />
-                    {eff.dom} Dominion
-                  </span>
-                ) : (
-                  <>
-                    <span className="inline-flex items-center gap-1">
-                      <ResourceIcon kind="req" className="w-3.5 h-3.5" />
-                      {eff.req}
-                    </span>
-                    {eff.pow > 0 && (
+            {(() => {
+              const eqCost = sum?.effectiveCost ?? baseCost;
+              const showParenEq = eff.dom > 0 || eff.pow > 0 || eqCost !== eff.req;
+              return (
+                <div
+                  className="flex justify-between items-center gap-2 py-2"
+                  title={`${c.effectiveCost} : ${eqCost} ${lang === 'fr' ? 'Réq. éq.' : 'eq. Req'}`}
+                >
+                  <span className="text-stone-400">{c.productionCost}</span>
+                  <span className="inline-flex flex-wrap items-center justify-end gap-2 font-mono-num text-stone-200">
+                    {eff.dom > 0 ? (
                       <span className="inline-flex items-center gap-1">
-                        <ResourceIcon kind="pow" className="w-3.5 h-3.5" />
-                        {eff.pow}
+                        <ResourceIcon kind="dom" className="w-3.5 h-3.5" />
+                        {eff.dom} Dominion
+                      </span>
+                    ) : (
+                      <>
+                        <span className="inline-flex items-center gap-1">
+                          <ResourceIcon kind="req" className="w-3.5 h-3.5" />
+                          {eff.req}
+                        </span>
+                        {eff.pow > 0 && (
+                          <span className="inline-flex items-center gap-1">
+                            <ResourceIcon kind="pow" className="w-3.5 h-3.5" />
+                            {eff.pow}
+                          </span>
+                        )}
+                      </>
+                    )}
+                    {unit.waaaghReq > 0 && (
+                      <span className="inline-flex items-center gap-1 text-orange-300">
+                        <ResourceIcon kind="waaagh" className="w-3.5 h-3.5" />
+                        {unit.waaaghReq}
                       </span>
                     )}
-                  </>
-                )}
-                {unit.waaaghReq > 0 && (
-                  <span className="inline-flex items-center gap-1 text-orange-300">
-                    <ResourceIcon kind="waaagh" className="w-3.5 h-3.5" />
-                    {unit.waaaghReq}
+                    {showParenEq && (
+                      <span
+                        className="inline-flex items-center gap-0.5 text-[#F0CA73] font-semibold"
+                        title={
+                          lang === 'fr'
+                            ? 'Coût équivalent en Réquisition (avec pondérations et réglages actifs)'
+                            : 'Equivalent cost in Requisition (with active weights and settings)'
+                        }
+                      >
+                        (
+                        <ResourceIcon kind="req" className="w-3 h-3" />
+                        {eqCost})
+                      </span>
+                    )}
+                    {pinnedSum && (
+                      <DeltaTag
+                        val={eqCost}
+                        refVal={pinnedSum.effectiveCost}
+                        higherIsBetter={false}
+                      />
+                    )}
                   </span>
-                )}
-              </span>
-            </div>
-            <div className="flex justify-between py-2">
-              <span className="text-stone-400">{c.effectiveCost}</span>
-              <span className="font-mono-num font-semibold text-[#F0CA73]">
-                {sum?.effectiveCost ?? baseCost} Réq. éq.
-                {pinnedSum && (
-                  <DeltaTag
-                    val={sum?.effectiveCost ?? baseCost}
-                    refVal={pinnedSum.effectiveCost}
-                    higherIsBetter={false}
-                  />
-                )}
-              </span>
-            </div>
+                </div>
+              );
+            })()}
             <div className="flex justify-between py-2">
               <span className="inline-flex items-center gap-1.5 text-stone-400">
                 <GameSprite spriteId="u15" className="w-3.5 h-3.5" />
