@@ -102,17 +102,6 @@ export function SidebarFilters({
         <div className="dow-subpanel grid grid-cols-2 gap-1 p-1 rounded-sm">
           <button
             type="button"
-            onClick={() => onUpdateSettings({ mode: 'cost' })}
-            className={`px-2.5 py-1.5 text-xs font-semibold rounded-sm transition-colors whitespace-nowrap cursor-pointer ${
-              settings.mode === 'cost'
-                ? 'bg-gradient-to-b from-[#DFB763] to-[#A67E32] text-[#090B0E]'
-                : 'text-stone-400 hover:text-stone-100'
-            }`}
-          >
-            {c.modeCost}
-          </button>
-          <button
-            type="button"
             onClick={() => onUpdateSettings({ mode: 'pop' })}
             className={`px-2.5 py-1.5 text-xs font-semibold rounded-sm transition-colors whitespace-nowrap cursor-pointer ${
               settings.mode === 'pop'
@@ -122,10 +111,26 @@ export function SidebarFilters({
           >
             {c.modePop}
           </button>
+          <button
+            type="button"
+            onClick={() => onUpdateSettings({ mode: 'cost' })}
+            className={`px-2.5 py-1.5 text-xs font-semibold rounded-sm transition-colors whitespace-nowrap cursor-pointer ${
+              settings.mode === 'cost'
+                ? 'bg-gradient-to-b from-[#DFB763] to-[#A67E32] text-[#090B0E]'
+                : 'text-stone-400 hover:text-stone-100'
+            }`}
+          >
+            {c.modeCost}
+          </button>
         </div>
         <p className="mt-2.5 text-xs leading-relaxed text-stone-400">
           {settings.mode === 'cost' ? c.modeCostDesc : `${c.modePopDesc} (${settings.popCap} pop)`}
         </p>
+        {settings.mode === 'cost' && settings.necronPopFallback && (selectedFaction === 'all' || selectedFaction === 'necrons') && (
+          <p className="mt-2 rounded-sm border border-[#5A4728]/70 bg-[#1B160D] px-2.5 py-1.5 text-[11px] leading-relaxed text-[#E6C070]">
+            {c.necronFallbackNote}
+          </p>
+        )}
       </section>
 
       {/* Armour Type Filter */}
@@ -336,6 +341,15 @@ export function SidebarFilters({
                 className="accent-[#D4A853]"
               />
               <span>{c.includeReinforceLabel}</span>
+            </label>
+            <label className="flex items-center gap-2 text-stone-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={settings.necronPopFallback}
+                onChange={(e) => onUpdateSettings({ necronPopFallback: e.target.checked })}
+                className="accent-[#D4A853]"
+              />
+              <span>{c.necronPopFallbackLabel}</span>
             </label>
           </div>
 

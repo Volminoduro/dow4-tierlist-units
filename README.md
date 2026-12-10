@@ -22,8 +22,8 @@ La tier list se déduit de **duels** (unité contre unité) joués par un simula
 
 | Mode | Ce qui borne chaque camp |
 |---|---|
-| **À ressources égales** | Les deux camps dépensent la même quantité de ressources. |
-| **Sans compter les ressources** | Le coût est ignoré, mais le jeu impose une **limite de population** : chaque camp aligne autant d'exemplaires que cette limite le permet (équivalent du « 20 contre 20 » de TWW3). |
+| **Limite de population** *(défaut inter-factions)* | Le coût est ignoré : chaque camp aligne autant d'exemplaires que la limite de population le permet (`200` en 1v1/2v2, `180` en 3v3) — seule devise strictement commune entre Nécrons (Dominion) et les 3 autres factions. |
+| **À ressources égales** | Les deux camps dépensent le même budget en ressources (idéal en mono-faction ou entre armées Réquisition/Énergie). Par défaut, tout duel Nécron vs autre faction bascule automatiquement en **fallback population**. |
 
 Une unité qui prend peu de population est donc alignée en plus grand nombre dans le second mode.
 

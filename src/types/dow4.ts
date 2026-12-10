@@ -94,6 +94,7 @@ export interface Dow4Unit {
 
 export interface SimSettings {
   mode: DuelMode;
+  necronPopFallback: boolean; // En mode coût égal, bascule sur la population pour les duels Nécron vs autres factions
   powerWeight: number;      // Requisition per 1 Power (default 15)
   dominionWeight: number;   // Requisition per 1 Dominion (default 20)
   upkeepMinutes: number;    // Upkeep horizon in minutes (default 0)
@@ -151,6 +152,7 @@ export interface DetailedDuelResult {
   damageDealtB: number;
   reanimatedA: number;
   reanimatedB: number;
+  usedPopFallback?: boolean;
   trace: DuelTracePoint[];
 }
 

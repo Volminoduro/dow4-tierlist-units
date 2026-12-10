@@ -12,7 +12,8 @@ import type {
 } from '../types/dow4';
 
 export const DEFAULT_SETTINGS: SimSettings = {
-  mode: 'cost',
+  mode: 'pop',
+  necronPopFallback: true,
   powerWeight: 15,
   dominionWeight: 20,
   upkeepMinutes: 0,
@@ -31,6 +32,11 @@ const MAX_SQ_MULT = 16;
 
 export function isCommander(u: Dow4Unit): boolean {
   return u.kind === 'commander' || u.pop === 0;
+}
+
+/** Vrai si le duel oppose une faction Dominion (Nécrons) à une faction Réquisition/Énergie. */
+export function isCrossEconomyDuel(a: Dow4Unit, b: Dow4Unit): boolean {
+  return (a.faction === 'necrons') !== (b.faction === 'necrons');
 }
 
 /** Indique si une option de wargear modifie des stats de combat simulables (et non une pure capacité/aura). */
@@ -201,16 +207,18 @@ export interface DuelPlan {
   hpFactorA: number;
   hpFactorB: number;
   budget: number;
+  usedPopFallback?: boolean;
 }
 
 export function planDuel(a: Dow4Unit, b: Dow4Unit, s: SimSettings, costA: number, costB: number): DuelPlan | null {
   const capA = isCommander(a) ? 1 : MAX_SQ_MULT;
   const capB = isCommander(b) ? 1 : MAX_SQ_MULT;
 
-  if (s.mode === 'pop') {
+  const fallbackToPop = s.mode === 'cost' && s.necronPopFallback && isCrossEconomyDuel(a, b);
+  if (s.mode === 'pop' || fallbackToPop) {
     const popA = isCommander(a) ? 1 : Math.max(1, Math.floor(s.popCap / Math.max(1, a.pop)));
     const popB = isCommander(b) ? 1 : Math.max(1, Math.floor(s.popCap / Math.max(1, b.pop)));
-    return { countA: popA, countB: popB, hpFactorA: 1, hpFactorB: 1, budget: 0 };
+    return { countA: popA, countB: popB, hpFactorA: 1, hpFactorB: 1, budget: 0, usedPopFallback: fallbackToPop };
   }
 
   // Mode ressources égales : budget normalisé en équivalent Réquisition
@@ -437,6 +445,7 @@ export function simulateDuel(
     damageDealtB: Math.round(dmgDealtB),
     reanimatedA,
     reanimatedB,
+    usedPopFallback: !!plan.usedPopFallback,
     trace,
   };
 }
@@ -502,6 +511,7 @@ export function computeAllDuels(units: Dow4Unit[], settings: SimSettings): Recor
         hpFactorA: p.hpFactorB,
         hpFactorB: p.hpFactorA,
         budget: p.budget,
+        usedPopFallback: p.usedPopFallback,
       };
       const res = simulateDuel(units[i], units[j], p, settings);
       M[i * n + j] = res.margin;

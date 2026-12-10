@@ -19,10 +19,10 @@ export function MethodologyView({ lang }: MethodologyViewProps) {
           <h2 className="font-display text-xl font-bold text-stone-100">1. Two Duel Modes</h2>
           <ul className="list-disc pl-5 space-y-1.5">
             <li>
-              <strong className="text-[#F0CA73]">Equal Resource Cost:</strong> Both sides deploy the same normalized Requisition-equivalent budget. Power (default 15 Req) and Necron Dominion (default 20 Req) are configurable in Advanced Settings. Commanders are capped at 1 per side.
+              <strong className="text-[#F0CA73]">Population Cap Mode (Default across all 4 factions):</strong> Resource costs are ignored; each side fields as many squads as allowed by the game&apos;s population cap (200 in 1v1/2v2, 180 in 3v3). Because Necrons use a unique Dominion economy with dynamic Power Node cost reductions, population is the only exact shared currency across all 4 armies. Commanders (0 pop) remain capped at 1.
             </li>
             <li>
-              <strong className="text-[#F0CA73]">Population Cap Mode (No Resource Cost):</strong> Resource costs are ignored; each side fields as many squads as allowed by the game&apos;s population cap (200 in 1v1/2v2, 180 in 3v3). Commanders (0 pop) remain capped at 1.
+              <strong className="text-[#F0CA73]">Equal Resource Cost:</strong> Both sides spend the same normalized resource budget (ideal within a faction, or among Requisition/Power armies). By default, Necron vs non-Necron duels automatically fall back to Population scaling (can be disabled in Advanced Settings to test a manual Dominion conversion rate). Commanders are capped at 1 per side.
             </li>
           </ul>
         </section>
@@ -65,10 +65,10 @@ export function MethodologyView({ lang }: MethodologyViewProps) {
         <h2 className="font-display text-xl font-bold text-stone-100">1. Deux modes de duels</h2>
         <ul className="list-disc pl-5 space-y-1.5">
           <li>
-            <strong className="text-[#F0CA73]">À ressources égales :</strong> les deux camps dépensent exactement le même budget en équivalent Réquisition (1 Énergie = 15 Réq. et 1 Dominion = 20 Réq. par défaut, ajustables dans les réglages). Les Commandants sont plafonnés à 1 exemplaire par camp ; si l’écart de coût empêche l’alignement, la figurine la plus chère démarre à fraction de PV proportionnelle.
+            <strong className="text-[#F0CA73]">Limite de population (mode par défaut inter-factions) :</strong> le coût en ressources est ignoré et chaque camp aligne autant d’escouades que la limite de population du jeu le permet (200 en 1v1/2v2 ou 180 en 3v3). Les Nécrons fonctionnant sur une économie unique en Dominion (avec réductions dynamiques via les nœuds d’énergie), la population est la seule devise strictement commune aux 4 factions. Les Commandants restent plafonnés à 1 exemplaire.
           </li>
           <li>
-            <strong className="text-[#F0CA73]">Sans compter les ressources (Limite de population) :</strong> le coût est ignoré et chaque camp aligne autant d’escouades que la limite de population du jeu le permet (200 en 1v1/2v2 ou 180 en 3v3). Les Commandants (0 pop) restent limités à 1 exemplaire.
+            <strong className="text-[#F0CA73]">À ressources égales :</strong> les deux camps dépensent le même budget en ressources (idéal en mono-faction, ou entre armées Réquisition + Énergie avec 1 Énergie = 15 Réq. par défaut). Par défaut, tout duel opposant un Nécron à une autre faction bascule automatiquement sur la population (option désactivable dans les réglages avancés pour tester un taux Dominion ↔ Réq. manuel).
           </li>
         </ul>
       </section>

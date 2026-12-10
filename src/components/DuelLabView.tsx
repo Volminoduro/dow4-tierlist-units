@@ -347,8 +347,8 @@ export function DuelLabView({
           <span className="text-stone-400">{lang === 'fr' ? 'Échelle du duel :' : 'Duel scale:'}</span>
           <div className="dow-subpanel flex gap-1 p-1 rounded-sm">
             {([
-              ['cost', lang === 'fr' ? 'Coût égal' : 'Equal Cost'],
               ['pop', `${lang === 'fr' ? 'Pop max' : 'Pop Cap'} (${settings.popCap})`],
+              ['cost', lang === 'fr' ? 'Coût égal' : 'Equal Cost'],
               ['1v1', '1 vs 1'],
             ] as const).map(([k, lbl]) => (
               <button
@@ -399,8 +399,22 @@ export function DuelLabView({
                   <span className="text-stone-200">{lang === 'fr' ? 'Égalité parfaite' : 'Exact Draw'}</span>
                 )}
               </h2>
-              <p className="text-xs text-stone-400 font-mono-num">
-                {res.countA}× {unitA.name} ({res.strategyA}) vs {res.countB}× {unitB.name} ({res.strategyB}) · {res.duration} s
+              <p className="text-xs text-stone-400 font-mono-num flex flex-wrap items-center gap-2">
+                <span>
+                  {res.countA}× {unitA.name} ({res.strategyA}) vs {res.countB}× {unitB.name} ({res.strategyB}) · {res.duration} s
+                </span>
+                {res.usedPopFallback && (
+                  <span
+                    className="rounded-sm border border-[#5A4728] bg-[#1B160D] px-1.5 py-0.5 text-[10px] font-semibold text-[#F0CA73]"
+                    title={
+                      lang === 'fr'
+                        ? 'Dominion incomparable à Réquisition/Énergie : alignement par limite de population.'
+                        : 'Dominion is not comparable to Requisition/Power: scaled by population cap.'
+                    }
+                  >
+                    {lang === 'fr' ? 'Fallback pop.' : 'Pop fallback'}
+                  </span>
+                )}
               </p>
             </div>
           </div>

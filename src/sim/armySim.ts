@@ -23,6 +23,9 @@ import type {
 
 export const ARMY_COMP_POOL_VERSION = 1;
 
+/** Cadre par défaut pour les compositions inter-factions : la population est la seule devise commune (Dominion ≠ Réq./Énergie). */
+export const DEFAULT_ARMY_FRAME: ArmyFrame = 'pop';
+
 export const DEFAULT_ARMY_CONSTRAINTS: Record<ArmyFrame, ArmyConstraints> = {
   budget: {
     frame: 'budget',

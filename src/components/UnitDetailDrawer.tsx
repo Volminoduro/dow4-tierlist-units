@@ -207,6 +207,11 @@ export function UnitDetailDrawer({
                 <span className="font-mono-num text-stone-400">
                   ({c.margin} {Math.round(Math.abs(directDuel.margin) * 100)}%)
                 </span>
+                {directDuel.usedPopFallback && (
+                  <span className="ml-1.5 rounded-sm border border-[#5A4728] bg-[#1B160D] px-1.5 py-0.5 text-[10px] font-semibold text-[#F0CA73]">
+                    {c.fallbackPopBadge}
+                  </span>
+                )}
               </div>
             )}
           </div>

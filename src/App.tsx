@@ -10,7 +10,7 @@ import { DOW4_UNITS } from './data/dow4Units';
 import { DEFAULT_SETTINGS, computeAllDuels, isCommander } from './sim/dow4Sim';
 import type { ArmourType, FactionId, Lang, SimSettings, UsageKey } from './types/dow4';
 
-const STORAGE_KEY = 'dow4_tierlist_prefs_v1';
+const STORAGE_KEY = 'dow4_tierlist_prefs_v2';
 
 export default function App() {
   const [lang, setLang] = useState<Lang>('fr');

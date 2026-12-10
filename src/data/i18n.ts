@@ -24,6 +24,9 @@ export interface CopyDict {
   useCoverLabel: string;
   usePassivesLabel: string;
   includeReinforceLabel: string;
+  necronPopFallbackLabel: string;
+  necronFallbackNote: string;
+  fallbackPopBadge: string;
   scopeLabel: string;
   scopeAll: string;
   scopeArmour: string;
@@ -85,6 +88,9 @@ export const COPY: Record<Lang, CopyDict> = {
     useCoverLabel: 'Couvert d’infanterie actif',
     usePassivesLabel: 'Passifs (AoC & Réanimation)',
     includeReinforceLabel: 'Inclure 1 renfort complet',
+    necronPopFallbackLabel: 'Fallback pop. (Nécron vs autres)',
+    necronFallbackNote: 'Économie Dominion incomparable à Réq./Énergie : les duels Nécron vs autres factions basculent automatiquement sur la population.',
+    fallbackPopBadge: 'Fallback pop.',
     scopeLabel: 'Calcul du rang',
     scopeAll: 'Toutes unités confondues',
     scopeArmour: 'Relatif au type d’armure',
@@ -144,6 +150,9 @@ export const COPY: Record<Lang, CopyDict> = {
     useCoverLabel: 'Infantry Cover active',
     usePassivesLabel: 'Faction Passives (AoC & Reanim.)',
     includeReinforceLabel: 'Include 1 full reinforcement',
+    necronPopFallbackLabel: 'Pop fallback (Necron vs others)',
+    necronFallbackNote: 'Dominion economy is not directly comparable to Req./Power: Necron vs non-Necron duels automatically fall back to population.',
+    fallbackPopBadge: 'Pop fallback',
     scopeLabel: 'Tier Ranking Scope',
     scopeAll: 'Across all units',
     scopeArmour: 'Within same armour class',
