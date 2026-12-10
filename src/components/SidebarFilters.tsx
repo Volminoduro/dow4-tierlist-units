@@ -25,24 +25,22 @@ export function SidebarFilters({
     <aside
       data-keep-drawer="true"
       aria-label={lang === 'fr' ? 'Options de simulation' : 'Simulation options'}
-      className="w-full lg:w-[276px] shrink-0 lg:sticky lg:top-[76px] lg:max-h-[calc(100vh-92px)] lg:overflow-y-auto lg:pr-1 space-y-3.5"
+      className="w-full lg:w-[244px] shrink-0 lg:sticky lg:top-[56px] lg:max-h-[calc(100vh-66px)] lg:overflow-y-auto lg:pr-0.5 space-y-2.5"
     >
-      {/* Simulation Mode: Equal Cost vs Population Cap */}
-      <section className="dow-panel rounded-md p-3.5">
-        <div className="flex items-center justify-between gap-2 mb-2.5 pb-2 border-b border-[#252A36]">
-          <h2 className="font-display text-sm font-bold tracking-wider text-[#E2BC6B] uppercase flex items-center gap-1.5">
-            <SlidersHorizontal className="w-3.5 h-3.5 text-[#C99B3B]" />
-            <span>{c.duelModeTitle}</span>
-          </h2>
-        </div>
-        <div className="dow-subpanel grid grid-cols-2 gap-1 p-1 rounded-sm">
+      {/* Simulation Mode: Population Cap vs Equal Cost */}
+      <section className="dow-panel rounded-xs p-3">
+        <h2 className="font-display text-xs font-bold tracking-wider text-[#C5AC6B] uppercase flex items-center gap-1.5 mb-2 pb-1.5 border-b border-[#272624]">
+          <SlidersHorizontal className="w-3.5 h-3.5 text-[#A89259]" />
+          <span>{c.duelModeTitle}</span>
+        </h2>
+        <div className="dow-subpanel grid grid-cols-2 gap-1 p-0.5 rounded-xs">
           <button
             type="button"
             onClick={() => onUpdateSettings({ mode: 'pop' })}
-            className={`px-2 py-1.5 text-xs font-semibold rounded-sm transition-colors whitespace-nowrap cursor-pointer ${
+            className={`px-2 py-1 text-[11px] font-semibold rounded-xs transition-colors whitespace-nowrap cursor-pointer ${
               settings.mode === 'pop'
-                ? 'bg-gradient-to-b from-[#DFB763] to-[#A67E32] text-[#090B0E]'
-                : 'text-stone-400 hover:text-stone-100'
+                ? 'dow-pill-crimson'
+                : 'border border-transparent text-[#9D9990] hover:text-[#ECE7DC]'
             }`}
           >
             {c.modePop}
@@ -50,33 +48,33 @@ export function SidebarFilters({
           <button
             type="button"
             onClick={() => onUpdateSettings({ mode: 'cost' })}
-            className={`px-2 py-1.5 text-xs font-semibold rounded-sm transition-colors whitespace-nowrap cursor-pointer ${
+            className={`px-2 py-1 text-[11px] font-semibold rounded-xs transition-colors whitespace-nowrap cursor-pointer ${
               settings.mode === 'cost'
-                ? 'bg-gradient-to-b from-[#DFB763] to-[#A67E32] text-[#090B0E]'
-                : 'text-stone-400 hover:text-stone-100'
+                ? 'dow-pill-crimson'
+                : 'border border-transparent text-[#9D9990] hover:text-[#ECE7DC]'
             }`}
           >
             {c.modeCost}
           </button>
         </div>
-        <p className="mt-2 text-xs leading-relaxed text-stone-400">
+        <p className="mt-1.5 text-[11px] leading-snug text-[#949088]">
           {settings.mode === 'cost' ? c.modeCostDesc : `${c.modePopDesc} (${settings.popCap} pop)`}
         </p>
         {settings.mode === 'cost' &&
           settings.necronPopFallback &&
           (selectedFaction === 'all' || selectedFaction === 'necrons') && (
-            <p className="mt-2 rounded-sm border border-[#5A4728]/70 bg-[#1B160D] px-2.5 py-1.5 text-[11px] leading-relaxed text-[#E6C070]">
+            <p className="mt-1.5 rounded-xs border border-[#5B4D2E]/80 bg-[#1A1710] px-2 py-1 text-[10px] leading-snug text-[#D8C58E]">
               {c.necronFallbackNote}
             </p>
           )}
       </section>
 
       {/* Wargear / Equipment Display Mode */}
-      <section className="dow-panel rounded-md p-3.5">
-        <h2 className="font-display text-sm font-bold tracking-wider text-[#E2BC6B] uppercase mb-2.5 pb-2 border-b border-[#252A36]">
+      <section className="dow-panel rounded-xs p-3">
+        <h2 className="font-display text-xs font-bold tracking-wider text-[#C5AC6B] uppercase mb-2 pb-1.5 border-b border-[#272624]">
           {c.wargearModeTitle}
         </h2>
-        <div className="dow-subpanel grid grid-cols-3 gap-1 p-1 rounded-sm">
+        <div className="dow-subpanel grid grid-cols-3 gap-1 p-0.5 rounded-xs">
           {(
             [
               ['base', c.wargearBase],
@@ -88,17 +86,17 @@ export function SidebarFilters({
               key={modeKey}
               type="button"
               onClick={() => onUpdateSettings({ wargearMode: modeKey })}
-              className={`px-2 py-1.5 text-xs font-semibold rounded-sm transition-colors whitespace-nowrap cursor-pointer ${
+              className={`px-1.5 py-1 text-[11px] font-semibold rounded-xs transition-colors whitespace-nowrap cursor-pointer ${
                 settings.wargearMode === modeKey
-                  ? 'bg-gradient-to-b from-[#DFB763] to-[#A67E32] text-[#090B0E]'
-                  : 'text-stone-400 hover:text-stone-100'
+                  ? 'dow-pill-active'
+                  : 'border border-transparent text-[#9D9990] hover:text-[#ECE7DC]'
               }`}
             >
               {lbl}
             </button>
           ))}
         </div>
-        <p className="mt-2 text-xs leading-relaxed text-stone-400">
+        <p className="mt-1.5 text-[11px] leading-snug text-[#949088]">
           {settings.wargearMode === 'base'
             ? c.wargearBaseDesc
             : settings.wargearMode === 'best'
@@ -108,17 +106,17 @@ export function SidebarFilters({
       </section>
 
       {/* Advanced Settings */}
-      <details className="group dow-panel rounded-md">
-        <summary className="flex items-center justify-between px-3.5 py-3 text-xs font-semibold tracking-wider uppercase text-stone-300 cursor-pointer select-none hover:text-[#F0CA73]">
-          <span className="font-display">{c.advancedSettings}</span>
-          <ChevronDown className="w-4 h-4 transition-transform group-open:rotate-180" />
+      <details className="group dow-panel rounded-xs">
+        <summary className="flex items-center justify-between px-3 py-2.5 text-xs font-semibold tracking-wider uppercase text-[#CBC6BC] cursor-pointer select-none hover:text-[#E8DFC5]">
+          <span className="font-display text-xs">{c.advancedSettings}</span>
+          <ChevronDown className="w-3.5 h-3.5 transition-transform group-open:rotate-180" />
         </summary>
-        <div className="border-t border-[#252A36] px-3.5 py-3.5 space-y-3.5 text-xs">
+        <div className="border-t border-[#272624] px-3 py-3 space-y-3 text-[11px]">
           {/* Power Weight */}
           <div>
-            <div className="flex justify-between text-stone-300 mb-1">
+            <div className="flex justify-between text-[#C5C1B8] mb-1">
               <span>{c.powerWeightLabel}</span>
-              <span className="font-mono-num text-[#E6C070] font-semibold">{settings.powerWeight}</span>
+              <span className="font-mono-num text-[#C5AC6B] font-semibold">{settings.powerWeight}</span>
             </div>
             <input
               type="range"
@@ -127,15 +125,15 @@ export function SidebarFilters({
               step={1}
               value={settings.powerWeight}
               onChange={(e) => onUpdateSettings({ powerWeight: Number(e.target.value) })}
-              className="w-full accent-[#D4A853]"
+              className="w-full accent-[#C5AC6B]"
             />
           </div>
 
           {/* Dominion Weight */}
           <div>
-            <div className="flex justify-between text-stone-300 mb-1">
+            <div className="flex justify-between text-[#C5C1B8] mb-1">
               <span>{c.dominionWeightLabel}</span>
-              <span className="font-mono-num text-[#E6C070] font-semibold">{settings.dominionWeight}</span>
+              <span className="font-mono-num text-[#C5AC6B] font-semibold">{settings.dominionWeight}</span>
             </div>
             <input
               type="range"
@@ -144,15 +142,15 @@ export function SidebarFilters({
               step={1}
               value={settings.dominionWeight}
               onChange={(e) => onUpdateSettings({ dominionWeight: Number(e.target.value) })}
-              className="w-full accent-[#D4A853]"
+              className="w-full accent-[#C5AC6B]"
             />
           </div>
 
           {/* Upkeep horizon */}
           <div>
-            <div className="flex justify-between text-stone-300 mb-1">
+            <div className="flex justify-between text-[#C5C1B8] mb-1">
               <span>{c.upkeepMinutesLabel}</span>
-              <span className="font-mono-num text-[#E6C070] font-semibold">{settings.upkeepMinutes} min</span>
+              <span className="font-mono-num text-[#C5AC6B] font-semibold">{settings.upkeepMinutes} min</span>
             </div>
             <input
               type="range"
@@ -161,19 +159,21 @@ export function SidebarFilters({
               step={1}
               value={settings.upkeepMinutes}
               onChange={(e) => onUpdateSettings({ upkeepMinutes: Number(e.target.value) })}
-              className="w-full accent-[#D4A853]"
+              className="w-full accent-[#C5AC6B]"
             />
           </div>
 
           {/* Population Cap */}
           <div>
-            <label className="block text-stone-300 mb-1">{c.popCapLabel}</label>
-            <div className="dow-subpanel grid grid-cols-2 gap-1 p-1 rounded-sm">
+            <label className="block text-[#C5C1B8] mb-1">{c.popCapLabel}</label>
+            <div className="dow-subpanel grid grid-cols-2 gap-1 p-0.5 rounded-xs">
               <button
                 type="button"
                 onClick={() => onUpdateSettings({ popCap: 200 })}
-                className={`py-1 rounded-sm font-mono-num text-xs cursor-pointer ${
-                  settings.popCap === 200 ? 'bg-stone-200 text-[#090B0E] font-semibold' : 'text-stone-400'
+                className={`py-1 rounded-xs font-mono-num text-[11px] cursor-pointer ${
+                  settings.popCap === 200
+                    ? 'dow-pill-active font-semibold'
+                    : 'border border-transparent text-[#8F8B83] hover:text-[#ECE7DC]'
                 }`}
               >
                 200 (1v1/2v2)
@@ -181,8 +181,10 @@ export function SidebarFilters({
               <button
                 type="button"
                 onClick={() => onUpdateSettings({ popCap: 180 })}
-                className={`py-1 rounded-sm font-mono-num text-xs cursor-pointer ${
-                  settings.popCap === 180 ? 'bg-stone-200 text-[#090B0E] font-semibold' : 'text-stone-400'
+                className={`py-1 rounded-xs font-mono-num text-[11px] cursor-pointer ${
+                  settings.popCap === 180
+                    ? 'dow-pill-active font-semibold'
+                    : 'border border-transparent text-[#8F8B83] hover:text-[#ECE7DC]'
                 }`}
               >
                 180 (3v3)
@@ -192,11 +194,11 @@ export function SidebarFilters({
 
           {/* Scope */}
           <div>
-            <label className="block text-stone-300 mb-1">{c.scopeLabel}</label>
+            <label className="block text-[#C5C1B8] mb-1">{c.scopeLabel}</label>
             <select
               value={settings.scope}
               onChange={(e) => onUpdateSettings({ scope: e.target.value as 'all' | 'armour' })}
-              className="w-full rounded-sm border border-[#2B313D] bg-[#090B0F] px-2.5 py-1.5 text-xs text-stone-200"
+              className="w-full rounded-xs border border-[#32302D] bg-[#09090A] px-2 py-1 text-[11px] text-[#E6E3DC]"
             >
               <option value="all">{c.scopeAll}</option>
               <option value="armour">{c.scopeArmour}</option>
@@ -204,62 +206,62 @@ export function SidebarFilters({
           </div>
 
           {/* Toggles */}
-          <div className="space-y-2 pt-1">
-            <label className="flex items-center gap-2 text-stone-300 cursor-pointer">
+          <div className="space-y-1.5 pt-0.5">
+            <label className="flex items-center gap-2 text-[#C5C1B8] cursor-pointer">
               <input
                 type="checkbox"
                 checked={settings.useCover}
                 onChange={(e) => onUpdateSettings({ useCover: e.target.checked })}
-                className="accent-[#D4A853]"
+                className="accent-[#C5AC6B]"
               />
               <span>{c.useCoverLabel}</span>
             </label>
-            <label className="flex items-center gap-2 text-stone-300 cursor-pointer">
+            <label className="flex items-center gap-2 text-[#C5C1B8] cursor-pointer">
               <input
                 type="checkbox"
                 checked={settings.useFactionPassives}
                 onChange={(e) => onUpdateSettings({ useFactionPassives: e.target.checked })}
-                className="accent-[#D4A853]"
+                className="accent-[#C5AC6B]"
               />
               <span>{c.usePassivesLabel}</span>
             </label>
-            <label className="flex items-center gap-2 text-stone-300 cursor-pointer">
+            <label className="flex items-center gap-2 text-[#C5C1B8] cursor-pointer">
               <input
                 type="checkbox"
                 checked={settings.includeReinforce}
                 onChange={(e) => onUpdateSettings({ includeReinforce: e.target.checked })}
-                className="accent-[#D4A853]"
+                className="accent-[#C5AC6B]"
               />
               <span>{c.includeReinforceLabel}</span>
             </label>
-            <label className="flex items-center gap-2 text-stone-300 cursor-pointer">
+            <label className="flex items-center gap-2 text-[#C5C1B8] cursor-pointer">
               <input
                 type="checkbox"
                 checked={settings.necronPopFallback}
                 onChange={(e) => onUpdateSettings({ necronPopFallback: e.target.checked })}
-                className="accent-[#D4A853]"
+                className="accent-[#C5AC6B]"
               />
               <span>{c.necronPopFallbackLabel}</span>
             </label>
-            <label className="flex items-center gap-2 text-stone-300 cursor-pointer">
+            <label className="flex items-center gap-2 text-[#C5C1B8] cursor-pointer">
               <input
                 type="checkbox"
                 checked={settings.useFactionTechs}
                 onChange={(e) => onUpdateSettings({ useFactionTechs: e.target.checked })}
-                className="accent-[#D4A853]"
+                className="accent-[#C5AC6B]"
               />
               <span>{c.useFactionTechsLabel}</span>
             </label>
           </div>
 
           {settings.useFactionTechs && (
-            <div className="rounded-sm border border-[#2A303D] bg-[#0B0E14] p-2.5 space-y-1.5">
-              <div className="text-[11px] font-semibold text-[#E2BC6B]">
+            <div className="rounded-xs border border-[#2C2A27] bg-[#09090A] p-2 space-y-1.5">
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-[#C5AC6B]">
                 {lang === 'fr'
-                  ? 'Recherches actives (0 coût, temps seul)'
-                  : 'Active research techs (0 cost, time only)'}
+                  ? 'Recherches actives (0 coût)'
+                  : 'Active research techs (0 cost)'}
               </div>
-              <div className="max-h-40 overflow-y-auto space-y-1 pr-1">
+              <div className="max-h-36 overflow-y-auto space-y-1 pr-1">
                 {FACTION_TECHS.filter(
                   (t) => selectedFaction === 'all' || t.faction === selectedFaction
                 ).map((tech) => {
@@ -268,7 +270,7 @@ export function SidebarFilters({
                     <label
                       key={tech.id}
                       title={lang === 'fr' ? tech.descFr : tech.descEn}
-                      className="flex items-start gap-1.5 text-[11px] text-stone-300 cursor-pointer"
+                      className="flex items-start gap-1.5 text-[11px] text-[#C5C1B8] cursor-pointer"
                     >
                       <input
                         type="checkbox"
@@ -279,13 +281,13 @@ export function SidebarFilters({
                           else prev.add(tech.id);
                           onUpdateSettings({ disabledTechIds: [...prev] });
                         }}
-                        className="mt-0.5 accent-[#D4A853]"
+                        className="mt-0.5 accent-[#C5AC6B]"
                       />
                       <span className="leading-tight">
-                        <span className="font-medium text-stone-200">
+                        <span className="font-medium text-[#E6E3DC]">
                           {lang === 'fr' ? tech.nameFr : tech.nameEn}
                         </span>{' '}
-                        <span className="text-stone-500">({FACTIONS[tech.faction].shortName})</span>
+                        <span className="text-[#78746C]">({FACTIONS[tech.faction].shortName})</span>
                       </span>
                     </label>
                   );
@@ -297,9 +299,9 @@ export function SidebarFilters({
           <button
             type="button"
             onClick={onResetSettings}
-            className="w-full flex items-center justify-center gap-1.5 rounded-sm border border-[#3A3224] bg-[#161B24] py-1.5 text-xs font-medium text-stone-300 hover:border-[#C99B3B]/60 hover:text-[#F0CA73] transition-colors cursor-pointer"
+            className="w-full flex items-center justify-center gap-1.5 rounded-xs border border-[#3B3833] bg-[#161617] py-1.5 text-[11px] font-medium text-[#CBC6BC] hover:border-[#C5AC6B] hover:text-[#F2EAD8] transition-colors cursor-pointer"
           >
-            <RotateCcw className="w-3.5 h-3.5" />
+            <RotateCcw className="w-3 h-3" />
             <span>{c.resetBtn}</span>
           </button>
         </div>

@@ -269,12 +269,12 @@ export default function App() {
     <div
       id="top"
       data-faction={selectedFaction}
-      className="relative min-h-screen flex flex-col bg-[#080A0D] text-stone-100"
+      className="relative min-h-screen flex flex-col bg-[#0A0A0B] text-[#E6E3DC]"
     >
-      {/* Subtle Kronus gunmetal armor plate texture + dynamic faction HUD radial vignette */}
+      {/* Subtle Kronus dark iron texture + authentic crimson/faction radial vignette */}
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-0 z-0 opacity-[0.12] bg-cover bg-center"
+        className="pointer-events-none fixed inset-0 z-0 opacity-[0.09] bg-cover bg-center"
         style={{ backgroundImage: "url('./src/assets/images/dow4_metal_texture_1796894805703.jpg')" }}
       />
       <div
@@ -282,7 +282,7 @@ export default function App() {
         className="pointer-events-none fixed inset-0 z-0 transition-all duration-500"
         style={{
           background:
-            'radial-gradient(ellipse 85% 44% at 50% 0%, var(--hud-glow), transparent 72%)',
+            'radial-gradient(ellipse 85% 40% at 50% 0%, var(--hud-glow), transparent 70%)',
         }}
       />
 
@@ -294,9 +294,9 @@ export default function App() {
         settings={settings}
       />
 
-      <main className="relative z-10 mx-auto w-full max-w-[1440px] flex-1 px-4 py-6 sm:px-6">
+      <main className="relative z-10 mx-auto w-full max-w-[1520px] flex-1 px-3 py-3.5 sm:px-5">
         {activeTab === 'tierlist' && (
-          <div className="flex flex-col lg:flex-row gap-6 items-start">
+          <div className="flex flex-col lg:flex-row gap-4 items-start">
             <SidebarFilters
               lang={lang}
               selectedFaction={selectedFaction}
@@ -408,16 +408,16 @@ export default function App() {
           onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
           title={lang === 'fr' ? 'Remonter en haut' : 'Back to top'}
           aria-label={lang === 'fr' ? 'Remonter en haut' : 'Back to top'}
-          className={`fixed bottom-5 z-30 dow-chamfer-sm border border-[#6E542B] bg-[#131720]/95 px-2.5 py-2 text-[#E6C070] shadow-[0_8px_24px_rgba(0,0,0,0.7)] hover:border-[#E2BC6B] hover:text-[#FFF0C2] hover:bg-[#1B212E] transition-all cursor-pointer flex items-center gap-1 text-xs font-semibold ${
-            selectedVariantId ? 'right-5 sm:right-[448px]' : 'right-5'
+          className={`fixed bottom-4 z-30 border border-[#4A463E] bg-[#141415]/95 px-2.5 py-1.5 text-[#D8CEB8] shadow-[0_8px_22px_rgba(0,0,0,0.78)] hover:border-[#C5AC6B] hover:text-[#F5EFE2] hover:bg-[#1D1C1B] transition-all cursor-pointer flex items-center gap-1 text-xs font-semibold ${
+            selectedVariantId ? 'right-4 sm:right-[452px]' : 'right-4'
           }`}
         >
-          <ChevronUp className="w-4 h-4" />
+          <ChevronUp className="w-3.5 h-3.5" />
           <span className="hidden sm:inline">{lang === 'fr' ? 'Haut' : 'Top'}</span>
         </button>
       )}
 
-      <footer className="relative z-10 border-t border-[#2A241A] bg-[#07090C]/95 py-6 px-4 text-center text-xs text-stone-500">
+      <footer className="relative z-10 border-t border-[#252422] bg-[#080809]/95 py-4 px-4 text-center text-xs text-[#7D7971]">
         <div className="mx-auto max-w-4xl space-y-2">
           <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[11px] text-stone-400">
             <span>

@@ -5,38 +5,43 @@
     --font-display: 'Cinzel', Georgia, serif;
     --font-sans: 'Plus Jakarta Sans', system-ui, sans-serif;
     --font-mono: 'JetBrains Mono', monospace;
-    --hud-accent: #d4a853;
-    --hud-accent-soft: rgba(212, 168, 83, 0.16);
-    --hud-glow: rgba(158, 31, 27, 0.2);
-    --hud-border-hi: rgba(212, 168, 83, 0.42);
+    /* Authentic Dawn of War IV UI palette (verified against official HUD & Painter UI) */
+    --hud-bg: #0a0a0b;
+    --hud-surface: #121213;
+    --hud-surface-hi: #181819;
+    --hud-well: #080809;
+    --hud-border: #2a2927;
+    --hud-border-hi: #47443f;
+    --hud-crimson: #b52b22;
+    --hud-crimson-deep: rgba(145, 28, 22, 0.36);
+    --hud-brass: #c5ac6b;
+    --hud-brass-soft: rgba(197, 172, 107, 0.14);
+    --hud-accent: #c5ac6b;
+    --hud-glow: rgba(140, 26, 20, 0.16);
   }
 
   [data-faction='space-marines'] {
-    --hud-accent: #e2bc6b;
-    --hud-accent-soft: rgba(212, 163, 74, 0.18);
-    --hud-glow: rgba(178, 34, 34, 0.24);
-    --hud-border-hi: rgba(226, 188, 107, 0.5);
+    --hud-accent: #c5ac6b;
+    --hud-glow: rgba(156, 32, 24, 0.22);
+    --hud-border-hi: rgba(197, 172, 107, 0.45);
   }
 
   [data-faction='orks'] {
-    --hud-accent: #e07a3b;
-    --hud-accent-soft: rgba(224, 122, 59, 0.18);
-    --hud-glow: rgba(180, 83, 24, 0.22);
-    --hud-border-hi: rgba(224, 122, 59, 0.48);
+    --hud-accent: #d9822b;
+    --hud-glow: rgba(168, 86, 20, 0.2);
+    --hud-border-hi: rgba(217, 130, 43, 0.45);
   }
 
   [data-faction='necrons'] {
-    --hud-accent: #34d399;
-    --hud-accent-soft: rgba(52, 211, 153, 0.16);
-    --hud-glow: rgba(16, 150, 105, 0.22);
-    --hud-border-hi: rgba(52, 211, 153, 0.46);
+    --hud-accent: #39d98a;
+    --hud-glow: rgba(20, 140, 88, 0.2);
+    --hud-border-hi: rgba(57, 217, 138, 0.42);
   }
 
   [data-faction='adeptus-mechanicus'] {
-    --hud-accent: #e06a4b;
-    --hud-accent-soft: rgba(200, 62, 43, 0.18);
-    --hud-glow: rgba(168, 36, 26, 0.24);
-    --hud-border-hi: rgba(224, 130, 88, 0.48);
+    --hud-accent: #d04838;
+    --hud-glow: rgba(160, 34, 24, 0.22);
+    --hud-border-hi: rgba(208, 72, 56, 0.45);
   }
 
   html {
@@ -45,8 +50,8 @@
 
   body {
     font-family: var(--font-sans);
-    background-color: #080a0d;
-    color: #e7e5e4;
+    background-color: var(--hud-bg);
+    color: #e6e3dc;
   }
 
   h1, h2, h3, .font-display {
@@ -63,103 +68,105 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Dawn of War IV Kronus gunmetal armor-plate HUD surface */
+/* Dawn of War IV iron-black charcoal HUD plate (zero navy-blue cast) */
 .dow-panel {
   position: relative;
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.025) 0%, transparent 22%),
-    linear-gradient(180deg, #141923 0%, #0d1016 100%);
-  border: 1px solid #2b3240;
+  background: linear-gradient(180deg, #161617 0%, #101011 100%);
+  border: 1px solid #2b2a28;
   box-shadow:
-    inset 0 1px 0 rgba(226, 188, 107, 0.16),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.65),
-    0 10px 28px rgba(0, 0, 0, 0.5);
+    inset 0 1px 0 rgba(255, 250, 235, 0.05),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.7),
+    0 6px 20px rgba(0, 0, 0, 0.52);
 }
 
-/* Recessed HUD console well */
+/* Recessed HUD console well (matches DoW4 wargear/command wells) */
 .dow-subpanel {
-  background: linear-gradient(180deg, #080a0e 0%, #0b0e14 100%);
-  border: 1px solid #232936;
-  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.6);
+  background: #09090a;
+  border: 1px solid #252422;
+  box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.72);
 }
 
-/* Subtle tactical Auspex scan-grid for duel & battle telemetry graphs */
+/* Subtle tactical Auspex grid for combat telemetry charts */
 .dow-auspex-grid {
-  background-color: #070a0f;
+  background-color: #080909;
   background-image:
-    linear-gradient(to right, rgba(212, 168, 83, 0.055) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(212, 168, 83, 0.055) 1px, transparent 1px);
+    linear-gradient(to right, rgba(197, 172, 107, 0.055) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(197, 172, 107, 0.055) 1px, transparent 1px);
   background-size: 28px 28px;
 }
 
-/* Subtle metallic corner rivets / brackets for hero & command plates */
+/* Framed Imperial iron/brass banner plate */
 .dow-hud-frame {
   position: relative;
+  background: #101011;
   border: 1px solid var(--hud-border-hi);
   box-shadow:
-    inset 0 1px 0 rgba(242, 213, 142, 0.22),
-    inset 0 0 0 1px rgba(9, 11, 14, 0.7),
-    0 14px 36px rgba(0, 0, 0, 0.6);
+    inset 0 1px 0 rgba(235, 224, 198, 0.14),
+    inset 0 0 0 1px rgba(8, 8, 9, 0.8),
+    0 10px 28px rgba(0, 0, 0, 0.6);
 }
 
-/* In-game HUD unit selection card hover elevation */
+/* In-game HUD compact squad selection card */
 .dow-unit-card {
   position: relative;
-  background: linear-gradient(180deg, #161b26 0%, #10141c 100%);
+  background: linear-gradient(180deg, #161617 0%, #111112 100%);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.04),
-    0 2px 8px rgba(0, 0, 0, 0.35);
-  transition: border-color 140ms ease, background-color 140ms ease, transform 140ms ease, box-shadow 140ms ease;
+    inset 0 1px 0 rgba(255, 255, 255, 0.035),
+    0 1px 4px rgba(0, 0, 0, 0.4);
+  transition: border-color 120ms ease, background-color 120ms ease, box-shadow 120ms ease;
 }
 
 .dow-unit-card:hover {
-  transform: translateY(-1px);
+  background: linear-gradient(180deg, #1c1b1a 0%, #151414 100%);
   box-shadow:
-    inset 0 1px 0 rgba(240, 202, 115, 0.18),
-    0 6px 18px rgba(0, 0, 0, 0.55);
+    inset 0 1px 0 rgba(197, 172, 107, 0.16),
+    0 4px 12px rgba(0, 0, 0, 0.55);
 }
 
-/* 45-degree chamfered corner cut for Imperial tactical plates */
+/* Crisp 45-degree chamfered corner cut for Imperial tactical plates */
 .dow-chamfer {
   clip-path: polygon(
-    7px 0,
+    6px 0,
     100% 0,
-    100% calc(100% - 7px),
-    calc(100% - 7px) 100%,
+    100% calc(100% - 6px),
+    calc(100% - 6px) 100%,
     0 100%,
-    0 7px
+    0 6px
   );
 }
 
 .dow-chamfer-sm {
   clip-path: polygon(
-    5px 0,
+    4px 0,
     100% 0,
-    100% calc(100% - 5px),
-    calc(100% - 5px) 100%,
+    100% calc(100% - 4px),
+    calc(100% - 4px) 100%,
     0 100%,
-    0 5px
+    0 4px
   );
 }
 
-/* Tactical HUD button sheen */
-.dow-btn-gold {
-  background: linear-gradient(180deg, #e5bf6c 0%, #b58936 60%, #997027 100%);
-  color: #090b0e;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 243, 205, 0.55),
-    0 2px 10px rgba(0, 0, 0, 0.45);
+/* Active selection pill — weathered antique brass on obsidian (no glaring white/yellow) */
+.dow-pill-active {
+  background: linear-gradient(180deg, rgba(197, 172, 107, 0.22) 0%, rgba(154, 131, 75, 0.14) 100%);
+  border: 1px solid #b59c5c;
+  color: #f0e8d4;
+  box-shadow: inset 0 1px 0 rgba(240, 232, 212, 0.16);
 }
 
-.dow-btn-gold:hover {
-  filter: brightness(1.08);
+/* Active crimson HUD tab/toggle (matches DoW4 menu PAINTER/BASIC tabs) */
+.dow-pill-crimson {
+  background: linear-gradient(180deg, rgba(158, 34, 29, 0.42) 0%, rgba(108, 22, 18, 0.34) 100%);
+  border: 1px solid #a83027;
+  color: #f3ece4;
+  box-shadow: inset 0 1px 0 rgba(255, 190, 180, 0.15);
 }
 
 /* Smooth slide-in animation for Unit Inspection Drawer */
 @keyframes dowDrawerSlideIn {
   from {
     opacity: 0;
-    transform: translateX(24px);
+    transform: translateX(22px);
   }
   to {
     opacity: 1;
@@ -168,21 +175,21 @@
 }
 
 .dow-drawer-in {
-  animation: dowDrawerSlideIn 180ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: dowDrawerSlideIn 160ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
-/* Tarnished Imperial brass scrollbar */
+/* Weathered iron scrollbar */
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
 }
 ::-webkit-scrollbar-track {
-  background: #080a0d;
+  background: #0a0a0b;
 }
 ::-webkit-scrollbar-thumb {
-  background: #473b26;
-  border-radius: 2px;
+  background: #383530;
+  border-radius: 1px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #7d6235;
+  background: #5c5444;
 }

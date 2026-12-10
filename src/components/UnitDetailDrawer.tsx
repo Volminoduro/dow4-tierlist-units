@@ -136,10 +136,10 @@ export function UnitDetailDrawer({
     <aside
       aria-label={unit.name}
       data-unit-drawer="true"
-      className="dow-drawer-in fixed inset-y-0 right-0 z-40 w-full sm:w-[440px] border-l border-[#4B3C24] bg-[#0B0E14] shadow-[-16px_0_40px_rgba(0,0,0,0.82)] flex flex-col"
+      className="dow-drawer-in fixed inset-y-0 right-0 z-40 w-full sm:w-[440px] border-l border-[#3A3834] bg-[#0D0D0E] shadow-[-16px_0_40px_rgba(0,0,0,0.86)] flex flex-col"
     >
       {/* Sticky Tactical Dossier Header with faction backdrop */}
-      <div className="relative overflow-hidden border-b border-[#342B1D] bg-[#131720] p-4 shrink-0">
+      <div className="relative overflow-hidden border-b border-[#2D2C29] bg-[#141415] p-4 shrink-0">
         <img
           src={fm.bannerPath}
           alt=""
@@ -149,7 +149,7 @@ export function UnitDetailDrawer({
         />
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#0E1118]/75 via-[#11151E]/88 to-[#11151E]/98"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#0E0E0F]/75 via-[#121213]/88 to-[#121213]/98"
         />
         <div
           aria-hidden="true"

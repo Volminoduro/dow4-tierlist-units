@@ -38,18 +38,8 @@ export function TopBar({ activeTab, onSelectTab, lang, onToggleLang, settings }:
         : c.wargearAll;
 
   return (
-    <header className="sticky top-0 z-30 border-b border-[#3D311E]/90 bg-[#0A0C11]/95 backdrop-blur-md shadow-[0_8px_28px_rgba(0,0,0,0.72)]">
-      {/* Subtle top brass hairline like DoW4 HUD command bar */}
-      <div
-        aria-hidden="true"
-        className="h-[2px] w-full"
-        style={{
-          background:
-            'linear-gradient(90deg, transparent 0%, rgba(140,29,24,0.65) 18%, var(--hud-accent) 50%, rgba(140,29,24,0.65) 82%, transparent 100%)',
-        }}
-      />
-
-      <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-4 sm:gap-6 px-4 py-3 sm:px-6">
+    <header className="sticky top-0 z-30 border-b border-[#2D2C2A] bg-[#0C0C0D]/96 backdrop-blur-md shadow-[0_6px_22px_rgba(0,0,0,0.78)]">
+      <div className="mx-auto flex max-w-[1520px] items-center justify-between gap-3 sm:gap-5 px-3 sm:px-5 h-[46px]">
         {/* Zone 1: Brand wordmark + Skirmish reference badge */}
         <a
           href="#top"
@@ -57,22 +47,22 @@ export function TopBar({ activeTab, onSelectTab, lang, onToggleLang, settings }:
             e.preventDefault();
             onSelectTab('tierlist');
           }}
-          className="inline-flex items-center gap-2.5 font-display text-base sm:text-lg font-extrabold tracking-wider text-[#E6C070] whitespace-nowrap shrink-0 hover:text-[#F5DA9A] transition-colors"
+          className="inline-flex items-center gap-2 font-display text-sm sm:text-base font-bold tracking-wider text-[#ECE7DC] whitespace-nowrap shrink-0 hover:text-[#C5AC6B] transition-colors"
         >
           <span
             aria-hidden="true"
-            className="dow-chamfer-sm inline-flex items-center justify-center w-7 h-7 bg-gradient-to-b from-[#2A1713] to-[#120D0D] border border-[#6E542B] text-[#F0CA73]"
+            className="dow-chamfer-sm inline-flex items-center justify-center w-6 h-6 bg-[#181211] border border-[#5B352C] text-[#C5AC6B]"
           >
-            <GameSprite spriteId="u12" className="w-4 h-4" />
+            <GameSprite spriteId="u12" className="w-3.5 h-3.5" />
           </span>
           <span>{c.brand}</span>
-          <span className="hidden lg:inline-block dow-chamfer-sm border border-[#5A4728] bg-[#1B160D] px-2 py-0.5 font-sans text-[10px] font-semibold uppercase tracking-wider text-[#E6C070]">
+          <span className="hidden xl:inline-block border border-[#3B3935] bg-[#161617] px-1.5 py-0.5 font-sans text-[10px] font-semibold uppercase tracking-wider text-[#C5AC6B]">
             {lang === 'fr' ? 'Escarmouche' : 'Skirmish'}
           </span>
         </a>
 
-        {/* Zone 2: Tactical Navigation Tabs */}
-        <nav className="flex items-center gap-4 sm:gap-6 overflow-x-auto" aria-label="Navigation principale">
+        {/* Zone 2: DoW4 Menu-style Navigation Tabs (crimson active tab glow like in-game menu) */}
+        <nav className="flex items-stretch h-full gap-0.5 sm:gap-1 overflow-x-auto" aria-label="Navigation principale">
           {tabs.map((tab) => {
             const active = activeTab === tab.id;
             return (
@@ -80,19 +70,15 @@ export function TopBar({ activeTab, onSelectTab, lang, onToggleLang, settings }:
                 key={tab.id}
                 type="button"
                 onClick={() => onSelectTab(tab.id)}
-                className={`relative py-1 text-xs sm:text-sm font-semibold tracking-wide whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                  active ? 'text-[#F5DA9A]' : 'text-stone-400 hover:text-stone-100'
+                className={`relative px-2.5 sm:px-3.5 text-xs font-semibold uppercase tracking-wider whitespace-nowrap shrink-0 transition-colors cursor-pointer flex items-center ${
+                  active
+                    ? 'text-[#F5EFE6] bg-gradient-to-b from-[#7E1B16]/45 via-[#5E1410]/35 to-[#2D0C0A]/30'
+                    : 'text-[#A6A298] hover:text-[#ECE7DC] hover:bg-[#19191A]'
                 }`}
               >
                 {tab.label}
                 {active && (
-                  <span
-                    className="absolute inset-x-0 -bottom-[13px] h-[2px] shadow-[0_0_10px_var(--hud-accent)]"
-                    style={{
-                      background:
-                        'linear-gradient(90deg, rgba(168,36,26,0.9), var(--hud-accent), rgba(168,36,26,0.9))',
-                    }}
-                  />
+                  <span className="absolute inset-x-0 bottom-0 h-[2px] bg-[#C43025] shadow-[0_0_8px_rgba(196,48,37,0.8)]" />
                 )}
               </button>
             );
@@ -100,7 +86,7 @@ export function TopBar({ activeTab, onSelectTab, lang, onToggleLang, settings }:
         </nav>
 
         {/* Zone 3: Live HUD Telemetry Readout + Language Switcher */}
-        <div className="flex items-center gap-2.5 shrink-0">
+        <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={() => onSelectTab('tierlist')}
@@ -109,16 +95,16 @@ export function TopBar({ activeTab, onSelectTab, lang, onToggleLang, settings }:
                 ? 'Paramètres actifs de simulation (cliquer pour ajuster dans Tier List)'
                 : 'Active simulation parameters (click to adjust in Tier List)'
             }
-            className="hidden xl:inline-flex items-center gap-2 dow-subpanel rounded-sm px-2.5 py-1 text-[11px] font-mono-num text-stone-300 hover:border-[#6E542B] transition-colors cursor-pointer"
+            className="hidden lg:inline-flex items-center gap-1.5 dow-subpanel px-2 py-1 text-[11px] font-mono-num text-[#B5B1A8] hover:border-[#524E46] transition-colors cursor-pointer"
           >
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shadow-[0_0_6px_#34d399]" />
-            <span className="text-[#F0CA73] font-semibold">{modeBadge}</span>
-            <span className="text-stone-600">·</span>
-            <span className="text-stone-300">WG: {wgBadge}</span>
+            <span className="w-1.5 h-1.5 rounded-full bg-[#39D98A] shadow-[0_0_5px_#39D98A]" />
+            <span className="text-[#E6DEC8] font-semibold">{modeBadge}</span>
+            <span className="text-[#4B4944]">·</span>
+            <span>WG: {wgBadge}</span>
             {settings.useFactionTechs && (
               <>
-                <span className="text-stone-600">·</span>
-                <span className="text-emerald-300 font-semibold">TECHS</span>
+                <span className="text-[#4B4944]">·</span>
+                <span className="text-[#39D98A] font-semibold">TECHS</span>
               </>
             )}
           </button>
@@ -126,7 +112,7 @@ export function TopBar({ activeTab, onSelectTab, lang, onToggleLang, settings }:
           <button
             type="button"
             onClick={onToggleLang}
-            className="dow-chamfer-sm border border-[#4D3F27] bg-[#151821] px-3 py-1.5 font-mono-num text-xs font-semibold text-[#E6C070] hover:border-[#C99B3B] hover:bg-[#1E222D] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="border border-[#3D3B37] bg-[#161617] px-2.5 py-1 font-mono-num text-[11px] font-semibold text-[#D6D0C4] hover:border-[#C5AC6B] hover:text-[#F2EAD8] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             title={lang === 'fr' ? 'Switch to English' : 'Passer en français'}
           >
             {lang === 'fr' ? 'FR · EN' : 'EN · FR'}
