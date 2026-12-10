@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
-import { LayoutGrid, List, Pin, Search, Table2 } from 'lucide-react';
+import { LayoutGrid, List, Pin, Search, Table2, X } from 'lucide-react';
 import {
+  ARMOUR_TYPES,
   FACTIONS,
   FACTION_ORDER,
   TIER_ORDER,
@@ -14,11 +15,13 @@ import { getWargearInfo } from '../data/dow4WargearMeta';
 import { COPY } from '../data/i18n';
 import { isCommander } from '../sim/dow4Sim';
 import type {
+  ArmourType,
   FactionId,
   Lang,
   SimSettings,
   UnitDuelSummary,
   UnitVariant,
+  UsageKey,
 } from '../types/dow4';
 import { GameSprite, ResourceIcon, RoleIcon, UnitPortrait } from './RoleIcon';
 
@@ -29,6 +32,15 @@ interface TierListViewProps {
   variants: UnitVariant[];
   summaries: Record<string, UnitDuelSummary>;
   selectedFaction: FactionId | 'all';
+  onSelectFaction: (f: FactionId | 'all') => void;
+  selectedArmours: Set<ArmourType>;
+  onToggleArmour: (a: ArmourType) => void;
+  onClearArmours: () => void;
+  includeCommanders: boolean;
+  onToggleCommanders: (v: boolean) => void;
+  selectedUsages: Set<UsageKey>;
+  onToggleUsage: (u: UsageKey) => void;
+  onClearUsages: () => void;
   settings: SimSettings;
   searchQuery: string;
   onSearchChange: (q: string) => void;
@@ -79,6 +91,15 @@ export function TierListView({
   variants,
   summaries,
   selectedFaction,
+  onSelectFaction,
+  selectedArmours,
+  onToggleArmour,
+  onClearArmours,
+  includeCommanders,
+  onToggleCommanders,
+  selectedUsages,
+  onToggleUsage,
+  onClearUsages,
   settings,
   searchQuery,
   onSearchChange,
@@ -95,6 +116,11 @@ export function TierListView({
   const [matrixSort, setMatrixSort] = useState<'winRate' | (typeof USAGE_KEYS)[number]>('winRate');
 
   const factionBanner = selectedFaction !== 'all' ? FACTIONS[selectedFaction] : null;
+  const hasActiveFilters =
+    selectedFaction !== 'all' ||
+    selectedArmours.size > 0 ||
+    selectedUsages.size > 0 ||
+    searchQuery.trim().length > 0;
 
   const sortedForTable = useMemo(() => {
     const arr = variants.slice();
@@ -199,79 +225,238 @@ export function TierListView({
             </div>
             <div className="flex items-center gap-2 shrink-0">
               {FACTION_ORDER.map((fid) => (
-                <img
+                <button
                   key={fid}
-                  src={FACTIONS[fid].crestPath}
-                  alt={lang === 'fr' ? FACTIONS[fid].nameFr : FACTIONS[fid].nameEn}
+                  type="button"
+                  onClick={() => onSelectFaction(fid)}
                   title={lang === 'fr' ? FACTIONS[fid].nameFr : FACTIONS[fid].nameEn}
-                  referrerPolicy="no-referrer"
-                  className="dow-chamfer-sm w-9 h-9 object-contain p-1 bg-[#090B0E]/90 border border-[#3B311E]"
-                />
+                  className="dow-chamfer-sm w-9 h-9 p-1 bg-[#090B0E]/90 border border-[#3B311E] hover:border-[#C99B3B] transition-colors cursor-pointer"
+                >
+                  <img
+                    src={FACTIONS[fid].crestPath}
+                    alt={lang === 'fr' ? FACTIONS[fid].nameFr : FACTIONS[fid].nameEn}
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-contain"
+                  />
+                </button>
               ))}
             </div>
           </div>
         </div>
       )}
 
-      {/* Search + Count + View Segmented Bar */}
-      <div className="dow-panel flex flex-wrap items-center justify-between gap-3 rounded-md p-3">
-        <div className="relative flex-1 min-w-[200px] max-w-sm">
-          <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-stone-500" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => onSearchChange(e.target.value)}
-            placeholder={c.searchPlaceholder}
-            className="w-full rounded-sm border border-[#2D3340] bg-[#090B0F] pl-9 pr-3 py-1.5 text-sm text-stone-100 placeholder:text-stone-500 focus:border-[#C99B3B]/70 focus:outline-none"
-          />
+      {/* Top Filter Bar (TWW3-style: Factions, Armour + Commanders, Usage Typology, Search + View) */}
+      <div className="dow-panel rounded-md p-3.5 space-y-2.5">
+        {/* Row 1: Factions */}
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="font-display text-[11px] font-bold uppercase tracking-wider text-[#E2BC6B] mr-1 min-w-[66px]">
+            Faction
+          </span>
+          <button
+            type="button"
+            onClick={() => onSelectFaction('all')}
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-sm text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+              selectedFaction === 'all'
+                ? 'bg-gradient-to-r from-[#8C1D18]/45 to-[#C99B3B]/20 text-[#F2D58E] border border-[#C99B3B]/65 font-semibold'
+                : 'bg-[#151A23] text-stone-300 border border-[#242A36] hover:border-[#4D3F27]'
+            }`}
+          >
+            <span>{c.allFactions}</span>
+            <span className="font-mono-num text-[10px] text-stone-400">4</span>
+          </button>
+
+          {FACTION_ORDER.map((fid) => {
+            const fm = FACTIONS[fid];
+            const active = selectedFaction === fid;
+            return (
+              <button
+                key={fid}
+                type="button"
+                onClick={() => onSelectFaction(active ? 'all' : fid)}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-sm text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                  active
+                    ? 'bg-gradient-to-r from-[#8C1D18]/45 to-[#C99B3B]/20 text-[#F2D58E] border border-[#C99B3B]/65 font-semibold'
+                    : 'bg-[#151A23] text-stone-300 border border-[#242A36] hover:border-[#4D3F27]'
+                }`}
+              >
+                <img
+                  src={fm.crestPath}
+                  alt=""
+                  aria-hidden="true"
+                  referrerPolicy="no-referrer"
+                  className="w-4 h-4 object-contain shrink-0"
+                />
+                <span>{lang === 'fr' ? fm.nameFr : fm.nameEn}</span>
+              </button>
+            );
+          })}
+
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={onClearAllFilters}
+              className="ml-auto inline-flex items-center gap-1 rounded-sm border border-[#4D3F27] bg-[#17130C] px-2 py-1 text-[11px] font-medium text-[#E6C070] hover:border-[#C99B3B] hover:text-[#F7DF9E] transition-colors cursor-pointer"
+            >
+              <X className="w-3 h-3" />
+              <span>{c.clearFilters}</span>
+            </button>
+          )}
         </div>
 
-        <div className="flex items-center gap-4">
-          <span className="font-mono-num text-xs text-stone-400 whitespace-nowrap">
-            {variants.length} {c.unitsShown}
+        {/* Row 2: Armour Class + Commanders */}
+        <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-[#222733]">
+          <span className="font-display text-[11px] font-bold uppercase tracking-wider text-[#E2BC6B] mr-1 min-w-[66px]">
+            {lang === 'fr' ? 'Armure' : 'Armour'}
           </span>
-
-          <div
-            className="dow-subpanel flex items-center gap-1 p-1 rounded-sm"
-            role="group"
-            aria-label="Mode d'affichage"
+          <button
+            type="button"
+            onClick={onClearArmours}
+            className={`px-2.5 py-1 rounded-sm text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+              selectedArmours.size === 0
+                ? 'bg-stone-200 text-[#090B0E] font-semibold'
+                : 'bg-[#161B25] text-stone-300 border border-[#242A36] hover:border-[#4D3F27]'
+            }`}
           >
-            <button
-              type="button"
-              onClick={() => onViewModeChange('tiers')}
-              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-sm text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                viewMode === 'tiers'
-                  ? 'bg-gradient-to-b from-[#DFB763] to-[#A67E32] text-[#090B0E] font-semibold'
-                  : 'text-stone-400 hover:text-stone-100'
-              }`}
+            {c.allCategories}
+          </button>
+          {ARMOUR_TYPES.map((at) => {
+            const active = selectedArmours.has(at);
+            return (
+              <button
+                key={at}
+                type="button"
+                onClick={() => onToggleArmour(at)}
+                className={`px-2.5 py-1 rounded-sm text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                  active
+                    ? 'bg-gradient-to-b from-[#DFB763] to-[#A67E32] text-[#090B0E] font-semibold'
+                    : 'bg-[#161B25] text-stone-300 border border-[#242A36] hover:border-[#4D3F27]'
+                }`}
+              >
+                {labelArmour(at, lang, true)}
+              </button>
+            );
+          })}
+
+          <label
+            title={c.includeCommanders}
+            className="ml-1 inline-flex items-center gap-1.5 rounded-sm border border-[#262C38] bg-[#10141C] px-2.5 py-1 text-xs text-stone-300 hover:border-[#4D3F27] cursor-pointer select-none whitespace-nowrap"
+          >
+            <input
+              type="checkbox"
+              checked={includeCommanders}
+              onChange={(e) => onToggleCommanders(e.target.checked)}
+              className="rounded border-stone-700 bg-stone-900 accent-[#D4A853]"
+            />
+            <span>{lang === 'fr' ? 'Commandants' : 'Commanders'}</span>
+          </label>
+        </div>
+
+        {/* Row 3: Usage Typologies */}
+        <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-[#222733]">
+          <span className="font-display text-[11px] font-bold uppercase tracking-wider text-[#E2BC6B] mr-1 min-w-[66px]">
+            {lang === 'fr' ? 'Usage' : 'Usage'}
+          </span>
+          <button
+            type="button"
+            onClick={onClearUsages}
+            className={`px-2.5 py-1 rounded-sm text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+              selectedUsages.size === 0
+                ? 'bg-stone-200 text-[#090B0E] font-semibold'
+                : 'bg-[#161B25] text-stone-300 border border-[#242A36] hover:border-[#4D3F27]'
+            }`}
+          >
+            {lang === 'fr' ? 'Tous' : 'All'}
+          </button>
+          {USAGE_KEYS.map((uk) => {
+            const active = selectedUsages.has(uk);
+            return (
+              <button
+                key={uk}
+                type="button"
+                onClick={() => onToggleUsage(uk)}
+                title={lang === 'fr' ? USAGE_META[uk].fr : USAGE_META[uk].en}
+                className={`px-2.5 py-1 rounded-sm text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                  active
+                    ? 'bg-gradient-to-b from-[#DFB763] to-[#A67E32] text-[#090B0E] font-semibold'
+                    : 'bg-[#161B25] text-stone-300 border border-[#242A36] hover:border-[#4D3F27]'
+                }`}
+              >
+                {lang === 'fr' ? USAGE_META[uk].shortFr : USAGE_META[uk].shortEn}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Row 4: Search + Count + View Segmented Bar */}
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-2.5 border-t border-[#222733]">
+          <div className="relative flex-1 min-w-[200px] max-w-sm">
+            <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-stone-500" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => onSearchChange(e.target.value)}
+              placeholder={c.searchPlaceholder}
+              className="w-full rounded-sm border border-[#2D3340] bg-[#090B0F] pl-9 pr-8 py-1.5 text-sm text-stone-100 placeholder:text-stone-500 focus:border-[#C99B3B]/70 focus:outline-none"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => onSearchChange('')}
+                aria-label={lang === 'fr' ? 'Effacer la recherche' : 'Clear search'}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-500 hover:text-stone-200 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+
+          <div className="flex items-center gap-4">
+            <span className="font-mono-num text-xs text-stone-400 whitespace-nowrap">
+              {variants.length} {c.unitsShown}
+            </span>
+
+            <div
+              className="dow-subpanel flex items-center gap-1 p-1 rounded-sm"
+              role="group"
+              aria-label="Mode d'affichage"
             >
-              <List className="w-3.5 h-3.5" />
-              <span>{c.viewTiers}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onViewModeChange('table')}
-              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-sm text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                viewMode === 'table'
-                  ? 'bg-gradient-to-b from-[#DFB763] to-[#A67E32] text-[#090B0E] font-semibold'
-                  : 'text-stone-400 hover:text-stone-100'
-              }`}
-            >
-              <Table2 className="w-3.5 h-3.5" />
-              <span>{c.viewTable}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onViewModeChange('matrix')}
-              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-sm text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                viewMode === 'matrix'
-                  ? 'bg-gradient-to-b from-[#DFB763] to-[#A67E32] text-[#090B0E] font-semibold'
-                  : 'text-stone-400 hover:text-stone-100'
-              }`}
-            >
-              <LayoutGrid className="w-3.5 h-3.5" />
-              <span>{c.viewMatrix}</span>
-            </button>
+              <button
+                type="button"
+                onClick={() => onViewModeChange('tiers')}
+                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-sm text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  viewMode === 'tiers'
+                    ? 'bg-gradient-to-b from-[#DFB763] to-[#A67E32] text-[#090B0E] font-semibold'
+                    : 'text-stone-400 hover:text-stone-100'
+                }`}
+              >
+                <List className="w-3.5 h-3.5" />
+                <span>{c.viewTiers}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onViewModeChange('table')}
+                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-sm text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  viewMode === 'table'
+                    ? 'bg-gradient-to-b from-[#DFB763] to-[#A67E32] text-[#090B0E] font-semibold'
+                    : 'text-stone-400 hover:text-stone-100'
+                }`}
+              >
+                <Table2 className="w-3.5 h-3.5" />
+                <span>{c.viewTable}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onViewModeChange('matrix')}
+                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-sm text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  viewMode === 'matrix'
+                    ? 'bg-gradient-to-b from-[#DFB763] to-[#A67E32] text-[#090B0E] font-semibold'
+                    : 'text-stone-400 hover:text-stone-100'
+                }`}
+              >
+                <LayoutGrid className="w-3.5 h-3.5" />
+                <span>{c.viewMatrix}</span>
+              </button>
+            </div>
           </div>
         </div>
       </div>

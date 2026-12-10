@@ -224,7 +224,7 @@ export default function App() {
     });
   };
 
-  // Ferme la fiche unité au clic à l'extérieur (dans le vide, hors tiroir et hors tuiles d'unité)
+  // Ferme la fiche unité au clic à l'extérieur (dans le vide, hors tiroir, tuiles d'unité et options sticky)
   useEffect(() => {
     if (!selectedVariantId) return;
     const onDocClick = (e: MouseEvent) => {
@@ -232,6 +232,7 @@ export default function App() {
       if (!target) return;
       if (target.closest('[data-unit-drawer="true"]')) return;
       if (target.closest('[data-unit-trigger="true"]')) return;
+      if (target.closest('[data-keep-drawer="true"]')) return;
       setSelectedVariantId(null);
     };
     document.addEventListener('click', onDocClick);
@@ -284,14 +285,6 @@ export default function App() {
             <SidebarFilters
               lang={lang}
               selectedFaction={selectedFaction}
-              onSelectFaction={setSelectedFaction}
-              selectedArmours={selectedArmours}
-              onToggleArmour={toggleArmour}
-              onClearArmours={() => setSelectedArmours(new Set())}
-              includeCommanders={includeCommanders}
-              onToggleCommanders={setIncludeCommanders}
-              selectedUsages={selectedUsages}
-              onToggleUsage={toggleUsage}
               settings={settings}
               onUpdateSettings={updateSettings}
               onResetSettings={() => setSettings(DEFAULT_SETTINGS)}
@@ -302,6 +295,15 @@ export default function App() {
               variants={filteredVariants}
               summaries={summaries}
               selectedFaction={selectedFaction}
+              onSelectFaction={setSelectedFaction}
+              selectedArmours={selectedArmours}
+              onToggleArmour={toggleArmour}
+              onClearArmours={() => setSelectedArmours(new Set())}
+              includeCommanders={includeCommanders}
+              onToggleCommanders={setIncludeCommanders}
+              selectedUsages={selectedUsages}
+              onToggleUsage={toggleUsage}
+              onClearUsages={() => setSelectedUsages(new Set())}
               settings={settings}
               searchQuery={searchQuery}
               onSearchChange={setSearchQuery}
