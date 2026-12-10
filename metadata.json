@@ -1,0 +1,6 @@
+{
+  "name": "Dawn of War IV · Tier List des Unités",
+  "description": "Tier list analytique, simulateur de duels et comparateur d'unités pour Warhammer 40,000: Dawn of War IV.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

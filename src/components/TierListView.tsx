@@ -1,0 +1,651 @@
+import { useMemo, useState } from 'react';
+import { LayoutGrid, List, Pin, Search, Table2 } from 'lucide-react';
+import {
+  FACTIONS,
+  FACTION_ORDER,
+  TIER_ORDER,
+  TIER_STYLE,
+  USAGE_KEYS,
+  USAGE_META,
+  labelArmour,
+  labelRole,
+} from '../data/dow4Metadata';
+import { COPY } from '../data/i18n';
+import type {
+  Dow4Unit,
+  FactionId,
+  Lang,
+  SimSettings,
+  UnitDuelSummary,
+} from '../types/dow4';
+import { GameSprite, ResourceIcon, RoleIcon, UnitPortrait } from './RoleIcon';
+
+export type TierViewMode = 'tiers' | 'table' | 'matrix';
+
+interface TierListViewProps {
+  lang: Lang;
+  units: Dow4Unit[];
+  summaries: Record<string, UnitDuelSummary>;
+  selectedFaction: FactionId | 'all';
+  settings: SimSettings;
+  searchQuery: string;
+  onSearchChange: (q: string) => void;
+  viewMode: TierViewMode;
+  onViewModeChange: (v: TierViewMode) => void;
+  selectedUnitId: string | null;
+  pinnedUnitId: string | null;
+  onSelectUnit: (id: string) => void;
+  onClearAllFilters: () => void;
+}
+
+type SortKey = 'winRate' | 'name' | 'cost' | 'pop' | 'hp' | 'armour' | 'ranged' | 'melee' | 'eff';
+
+function CostWithIcons({ unit }: { unit: Dow4Unit }) {
+  return (
+    <span className="inline-flex items-center gap-2 font-mono-num text-stone-300 truncate">
+      {unit.req > 0 && (
+        <span className="inline-flex items-center gap-1">
+          <ResourceIcon kind="req" className="w-3.5 h-3.5" />
+          <span>{unit.req}</span>
+        </span>
+      )}
+      {unit.pow > 0 && (
+        <span className="inline-flex items-center gap-1">
+          <ResourceIcon kind="pow" className="w-3.5 h-3.5" />
+          <span>{unit.pow}</span>
+        </span>
+      )}
+      {unit.dom > 0 && (
+        <span className="inline-flex items-center gap-1">
+          <ResourceIcon kind="dom" className="w-3.5 h-3.5" />
+          <span>{unit.dom}</span>
+        </span>
+      )}
+      {unit.waaaghReq > 0 && (
+        <span className="inline-flex items-center gap-1 text-orange-300/90">
+          <ResourceIcon kind="waaagh" className="w-3.5 h-3.5" />
+          <span>{unit.waaaghReq}</span>
+        </span>
+      )}
+    </span>
+  );
+}
+
+export function TierListView({
+  lang,
+  units,
+  summaries,
+  selectedFaction,
+  settings,
+  searchQuery,
+  onSearchChange,
+  viewMode,
+  onViewModeChange,
+  selectedUnitId,
+  pinnedUnitId,
+  onSelectUnit,
+  onClearAllFilters,
+}: TierListViewProps) {
+  const c = COPY[lang];
+  const [sortKey, setSortKey] = useState<SortKey>('winRate');
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
+  const [matrixSort, setMatrixSort] = useState<'winRate' | (typeof USAGE_KEYS)[number]>('winRate');
+
+  const factionBanner = selectedFaction !== 'all' ? FACTIONS[selectedFaction] : null;
+
+  const sortedForTable = useMemo(() => {
+    const arr = units.slice();
+    const mult = sortDir === 'desc' ? -1 : 1;
+    arr.sort((a, b) => {
+      const sa = summaries[a.id];
+      const sb = summaries[b.id];
+      switch (sortKey) {
+        case 'name':
+          return a.name.localeCompare(b.name) * -mult;
+        case 'cost':
+          return ((sa?.effectiveCost || 0) - (sb?.effectiveCost || 0)) * mult;
+        case 'pop':
+          return (a.pop - b.pop) * mult;
+        case 'hp':
+          return (a.hp - b.hp) * mult;
+        case 'armour':
+          return (a.armour - b.armour) * mult;
+        case 'ranged':
+          return (a.rangedDps - b.rangedDps) * mult;
+        case 'melee':
+          return (a.meleeDps - b.meleeDps) * mult;
+        case 'eff':
+          return ((sa?.efficiency || 0) - (sb?.efficiency || 0)) * mult;
+        case 'winRate':
+        default:
+          return ((sa?.winRate || 0) - (sb?.winRate || 0)) * mult;
+      }
+    });
+    return arr;
+  }, [units, summaries, sortKey, sortDir]);
+
+  const sortedForMatrix = useMemo(() => {
+    return units.slice().sort((a, b) => {
+      const sa = summaries[a.id];
+      const sb = summaries[b.id];
+      if (!sa || !sb) return 0;
+      if (matrixSort === 'winRate') return sb.winRate - sa.winRate;
+      return (sb.usagePct[matrixSort] || 0) - (sa.usagePct[matrixSort] || 0);
+    });
+  }, [units, summaries, matrixSort]);
+
+  const toggleSort = (k: SortKey) => {
+    if (sortKey === k) setSortDir((d) => (d === 'desc' ? 'asc' : 'desc'));
+    else {
+      setSortKey(k);
+      setSortDir(k === 'name' ? 'asc' : 'desc');
+    }
+  };
+
+  return (
+    <div className="flex-1 min-w-0 space-y-4">
+      {/* Kronus Hero Banner (when All Factions) OR Faction Mechanics Banner (when 1 faction) */}
+      {factionBanner ? (
+        <div className="dow-panel rounded-md p-4 flex flex-col sm:flex-row sm:items-center gap-4">
+          <img
+            src={factionBanner.crestPath}
+            alt={lang === 'fr' ? factionBanner.nameFr : factionBanner.nameEn}
+            referrerPolicy="no-referrer"
+            className="dow-chamfer w-16 h-16 object-contain p-1.5 border border-[#5A4728] shrink-0 bg-[#090B0E]"
+          />
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+              <h1 className="font-display text-2xl font-bold tracking-wide text-[#F0CA73]">
+                {lang === 'fr' ? factionBanner.nameFr : factionBanner.nameEn}
+              </h1>
+              <span className="text-xs text-stone-400">
+                {lang === 'fr' ? factionBanner.currencyFr : factionBanner.currencyEn}
+              </span>
+            </div>
+            <p className="mt-1 text-xs leading-relaxed text-stone-300">
+              <strong className="text-[#E6C070] font-semibold">
+                {lang === 'fr' ? factionBanner.mechanicTitleFr : factionBanner.mechanicTitleEn}
+              </strong>
+              {' · '}
+              {lang === 'fr' ? factionBanner.mechanicDescFr : factionBanner.mechanicDescEn}
+            </p>
+          </div>
+        </div>
+      ) : (
+        <div className="relative overflow-hidden rounded-md border border-[#3E3320] shadow-[0_12px_32px_rgba(0,0,0,0.55)]">
+          <img
+            src="./src/assets/images/dow4_hero_kronus_1796894805674.jpg"
+            alt={lang === 'fr' ? 'Champ de bataille de Kronus' : 'Kronus battlefield'}
+            referrerPolicy="no-referrer"
+            className="absolute inset-0 h-full w-full object-cover object-center opacity-50"
+          />
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 bg-gradient-to-r from-[#090B0E]/95 via-[#0C0F14]/82 to-[#190B0B]/65"
+          />
+          <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-4 px-5 py-4">
+            <div className="min-w-0">
+              <h1 className="font-display text-xl sm:text-2xl font-extrabold tracking-wide text-[#F0CA73]">
+                {lang === 'fr'
+                  ? 'Secteur Kronus · Matrice de Combat'
+                  : 'Kronus Sector · Combat Matrix'}
+              </h1>
+              <p className="mt-1 text-xs text-stone-300">
+                {lang === 'fr'
+                  ? 'Classement analytique des 4 armées selon les règles officielles d’armure, couvert et économie.'
+                  : 'Analytical ranking across all 4 armies under official armour, cover, and economy rules.'}
+              </p>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              {FACTION_ORDER.map((fid) => (
+                <img
+                  key={fid}
+                  src={FACTIONS[fid].crestPath}
+                  alt={lang === 'fr' ? FACTIONS[fid].nameFr : FACTIONS[fid].nameEn}
+                  title={lang === 'fr' ? FACTIONS[fid].nameFr : FACTIONS[fid].nameEn}
+                  referrerPolicy="no-referrer"
+                  className="dow-chamfer-sm w-9 h-9 object-contain p-1 bg-[#090B0E]/90 border border-[#3B311E]"
+                />
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Search + Count + View Segmented Bar */}
+      <div className="dow-panel flex flex-wrap items-center justify-between gap-3 rounded-md p-3">
+        <div className="relative flex-1 min-w-[200px] max-w-sm">
+          <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-stone-500" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => onSearchChange(e.target.value)}
+            placeholder={c.searchPlaceholder}
+            className="w-full rounded-sm border border-[#2D3340] bg-[#090B0F] pl-9 pr-3 py-1.5 text-sm text-stone-100 placeholder:text-stone-500 focus:border-[#C99B3B]/70 focus:outline-none"
+          />
+        </div>
+
+        <div className="flex items-center gap-4">
+          <span className="font-mono-num text-xs text-stone-400 whitespace-nowrap">
+            {units.length} {c.unitsShown}
+          </span>
+
+          <div
+            className="dow-subpanel flex items-center gap-1 p-1 rounded-sm"
+            role="group"
+            aria-label="Mode d'affichage"
+          >
+            <button
+              type="button"
+              onClick={() => onViewModeChange('tiers')}
+              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-sm text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                viewMode === 'tiers'
+                  ? 'bg-gradient-to-b from-[#DFB763] to-[#A67E32] text-[#090B0E] font-semibold'
+                  : 'text-stone-400 hover:text-stone-100'
+              }`}
+            >
+              <List className="w-3.5 h-3.5" />
+              <span>{c.viewTiers}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onViewModeChange('table')}
+              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-sm text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                viewMode === 'table'
+                  ? 'bg-gradient-to-b from-[#DFB763] to-[#A67E32] text-[#090B0E] font-semibold'
+                  : 'text-stone-400 hover:text-stone-100'
+              }`}
+            >
+              <Table2 className="w-3.5 h-3.5" />
+              <span>{c.viewTable}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onViewModeChange('matrix')}
+              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-sm text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                viewMode === 'matrix'
+                  ? 'bg-gradient-to-b from-[#DFB763] to-[#A67E32] text-[#090B0E] font-semibold'
+                  : 'text-stone-400 hover:text-stone-100'
+              }`}
+            >
+              <LayoutGrid className="w-3.5 h-3.5" />
+              <span>{c.viewMatrix}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Empty State */}
+      {units.length === 0 ? (
+        <div className="dow-panel rounded-md p-10 text-center">
+          <p className="font-display text-xl font-bold text-stone-200">{c.noResultsTitle}</p>
+          <p className="mt-1 text-sm text-stone-400">{c.noResultsDesc}</p>
+          <button
+            type="button"
+            onClick={onClearAllFilters}
+            className="dow-chamfer-sm mt-4 bg-gradient-to-b from-[#DFB763] to-[#A67E32] px-4 py-2 text-xs font-semibold text-[#090B0E] hover:brightness-110 transition-all cursor-pointer"
+          >
+            {c.clearFilters}
+          </button>
+        </div>
+      ) : viewMode === 'tiers' ? (
+        /* VUE TIERS S -> F */
+        <div className="space-y-3">
+          {TIER_ORDER.map((tier) => {
+            const tierUnits = units
+              .filter((u) => summaries[u.id]?.tier === tier)
+              .sort((a, b) => (summaries[b.id]?.winRate || 0) - (summaries[a.id]?.winRate || 0));
+            if (tierUnits.length === 0) return null;
+            const ts = TIER_STYLE[tier];
+
+            return (
+              <div
+                key={tier}
+                className="dow-panel grid grid-cols-1 sm:grid-cols-[78px_1fr] rounded-md overflow-hidden"
+              >
+                {/* Tier Letter Column */}
+                <div
+                  className={`flex sm:flex-col items-center justify-between sm:justify-center gap-2 px-4 py-2.5 sm:py-4 border-b sm:border-b-0 sm:border-r border-[#292F3B] ${ts.bg}`}
+                  title={lang === 'fr' ? ts.descFr : ts.descEn}
+                >
+                  <span className={`font-display text-4xl font-extrabold leading-none ${ts.text}`}>
+                    {tier}
+                  </span>
+                  <span className="font-mono-num text-[11px] text-stone-400">
+                    {tierUnits.length}
+                  </span>
+                </div>
+
+                {/* Cards Grid */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2.5 p-3">
+                  {tierUnits.map((u) => {
+                    const sum = summaries[u.id];
+                    const fm = FACTIONS[u.faction];
+                    const isSelected = selectedUnitId === u.id;
+                    const isPinned = pinnedUnitId === u.id;
+                    const wrPct = Math.round((sum?.winRate || 0) * 100);
+                    const topUsage = sum?.anti[0]
+                      ? lang === 'fr'
+                        ? USAGE_META[sum.anti[0].key].shortFr
+                        : USAGE_META[sum.anti[0].key].shortEn
+                      : labelRole(u.role, lang);
+
+                    return (
+                      <button
+                        key={u.id}
+                        type="button"
+                        onClick={() => onSelectUnit(u.id)}
+                        className={`group text-left rounded-sm border p-2.5 transition-all duration-150 cursor-pointer flex gap-2.5 ${
+                          isSelected
+                            ? 'border-[#C99B3B] bg-[#1B1F29] shadow-[inset_0_1px_0_rgba(240,202,115,0.2)]'
+                            : 'border-[#272D38] bg-[#141822] hover:border-[#8C6D37] hover:bg-[#181D29]'
+                        }`}
+                      >
+                        {/* Official In-Game Unit Portrait */}
+                        <div className="relative shrink-0">
+                          <UnitPortrait
+                            unit={u}
+                            className="dow-chamfer-sm w-12 h-[66px] border border-[#343B49]"
+                          />
+                          <img
+                            src={fm.crestPath}
+                            alt=""
+                            aria-hidden="true"
+                            referrerPolicy="no-referrer"
+                            className="absolute -bottom-1 -right-1 w-4 h-4 object-contain rounded-xs bg-[#090B0E]/95 p-0.5 border border-[#3A3224]"
+                          />
+                        </div>
+
+                        {/* Unit Tactical Info */}
+                        <div className="min-w-0 flex-1 flex flex-col justify-between">
+                          <div>
+                            <div className="flex items-start justify-between gap-1.5">
+                              <span className="font-semibold text-sm text-stone-100 truncate group-hover:text-[#F0CA73] transition-colors">
+                                {u.name}
+                              </span>
+                              <div className="flex items-center gap-1 shrink-0 pt-0.5">
+                                {isPinned && <Pin className="w-3 h-3 text-[#E6C070]" />}
+                                <RoleIcon unit={u} className="w-3.5 h-3.5 opacity-90" />
+                              </div>
+                            </div>
+
+                            <div className="mt-1 text-[11px] text-stone-400 truncate">
+                              <span>{labelArmour(u.armourType, lang, true)}</span>
+                              <span aria-hidden="true" className="mx-1 text-stone-600">·</span>
+                              <span className="inline-flex items-center gap-0.5 font-mono-num">
+                                <GameSprite spriteId="u42" className="w-3 h-3 opacity-80" />
+                                {u.armour}
+                              </span>
+                              <span aria-hidden="true" className="mx-1 text-stone-600">·</span>
+                              <span className="font-mono-num">{u.models} {lang === 'fr' ? 'fig.' : 'mod.'}</span>
+                            </div>
+                          </div>
+
+                          <div className="mt-2 pt-1.5 border-t border-[#232934] flex items-center justify-between gap-2 text-xs">
+                            {settings.mode === 'cost' ? (
+                              <CostWithIcons unit={u} />
+                            ) : (
+                              <span className="inline-flex items-center gap-1 font-mono-num text-stone-300 truncate">
+                                <GameSprite spriteId="u15" className="w-3.5 h-3.5 opacity-90" />
+                                {sum?.popSlots ?? 1}× ({u.pop === 0 ? 'Cmd' : u.pop})
+                              </span>
+                            )}
+                            <span className="flex items-center gap-1.5 shrink-0">
+                              <span className="text-[11px] text-stone-400 truncate max-w-[76px]">
+                                {topUsage}
+                              </span>
+                              <span
+                                className={`font-mono-num font-bold ${
+                                  wrPct >= 65
+                                    ? 'text-emerald-400'
+                                    : wrPct >= 45
+                                      ? 'text-stone-200'
+                                      : 'text-red-400'
+                                }`}
+                              >
+                                {wrPct}%
+                              </span>
+                            </span>
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      ) : viewMode === 'table' ? (
+        /* VUE TABLEAU */
+        <div className="dow-panel rounded-md overflow-x-auto max-h-[78vh]">
+          <table className="w-full border-collapse text-xs">
+            <thead className="sticky top-0 z-10 bg-[#151A24] border-b border-[#3A301F] text-stone-300">
+              <tr>
+                <th className="py-2.5 px-3 text-left font-semibold">Tier</th>
+                <th
+                  onClick={() => toggleSort('name')}
+                  className="py-2.5 px-3 text-left font-semibold cursor-pointer hover:text-[#F0CA73]"
+                >
+                  {lang === 'fr' ? 'Unité' : 'Unit'}
+                </th>
+                <th className="py-2.5 px-3 text-left font-semibold">
+                  {lang === 'fr' ? 'Armure' : 'Armour'}
+                </th>
+                <th
+                  onClick={() => toggleSort('cost')}
+                  className="py-2.5 px-3 text-right font-semibold cursor-pointer hover:text-[#F0CA73]"
+                >
+                  <span className="inline-flex items-center gap-1 justify-end">
+                    <ResourceIcon kind="req" className="w-3.5 h-3.5" />
+                    {lang === 'fr' ? 'Coût éq.' : 'Eq. Cost'}
+                  </span>
+                </th>
+                <th
+                  onClick={() => toggleSort('pop')}
+                  className="py-2.5 px-3 text-right font-semibold cursor-pointer hover:text-[#F0CA73]"
+                >
+                  <span className="inline-flex items-center gap-1 justify-end">
+                    <GameSprite spriteId="u15" className="w-3.5 h-3.5" />
+                    Pop
+                  </span>
+                </th>
+                <th
+                  onClick={() => toggleSort('hp')}
+                  className="py-2.5 px-3 text-right font-semibold cursor-pointer hover:text-[#F0CA73]"
+                >
+                  <span className="inline-flex items-center gap-1 justify-end">
+                    <GameSprite spriteId="u46" className="w-3.5 h-3.5" />
+                    PV
+                  </span>
+                </th>
+                <th
+                  onClick={() => toggleSort('armour')}
+                  className="py-2.5 px-3 text-right font-semibold cursor-pointer hover:text-[#F0CA73]"
+                >
+                  <span className="inline-flex items-center gap-1 justify-end">
+                    <GameSprite spriteId="u42" className="w-3.5 h-3.5" />
+                    Arm.
+                  </span>
+                </th>
+                <th
+                  onClick={() => toggleSort('ranged')}
+                  className="py-2.5 px-3 text-right font-semibold cursor-pointer hover:text-[#F0CA73]"
+                >
+                  <span className="inline-flex items-center gap-1 justify-end">
+                    <GameSprite spriteId="u51" className="w-3.5 h-3.5" />
+                    DPS Tir
+                  </span>
+                </th>
+                <th
+                  onClick={() => toggleSort('melee')}
+                  className="py-2.5 px-3 text-right font-semibold cursor-pointer hover:text-[#F0CA73]"
+                >
+                  <span className="inline-flex items-center gap-1 justify-end">
+                    <GameSprite spriteId="u50" className="w-3.5 h-3.5" />
+                    DPS Mêlée
+                  </span>
+                </th>
+                <th
+                  onClick={() => toggleSort('winRate')}
+                  className="py-2.5 px-3 text-right font-semibold cursor-pointer hover:text-[#F0CA73]"
+                >
+                  {lang === 'fr' ? 'Victoires' : 'Win %'}
+                </th>
+                <th className="py-2.5 px-3 text-left font-semibold">
+                  {lang === 'fr' ? 'Usage principal' : 'Primary Usage'}
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#222732]">
+              {sortedForTable.map((u) => {
+                const sum = summaries[u.id];
+                const fm = FACTIONS[u.faction];
+                const ts = TIER_STYLE[sum?.tier || 'C'];
+                const wr = Math.round((sum?.winRate || 0) * 100);
+                const topAnti = sum?.anti[0]
+                  ? lang === 'fr'
+                    ? USAGE_META[sum.anti[0].key].shortFr
+                    : USAGE_META[sum.anti[0].key].shortEn
+                  : '—';
+
+                return (
+                  <tr
+                    key={u.id}
+                    onClick={() => onSelectUnit(u.id)}
+                    className={`cursor-pointer transition-colors ${
+                      selectedUnitId === u.id ? 'bg-[#C99B3B]/15' : 'hover:bg-[#191F2B]'
+                    }`}
+                  >
+                    <td className="py-2 px-3">
+                      <span className={`font-display text-base font-extrabold ${ts.text}`}>
+                        {sum?.tier}
+                      </span>
+                    </td>
+                    <td className="py-2 px-3">
+                      <div className="flex items-center gap-2">
+                        <UnitPortrait unit={u} className="w-6 h-8 rounded-xs border border-[#2F3643]" />
+                        <RoleIcon unit={u} className="w-3.5 h-3.5" />
+                        <span className="font-medium text-stone-100 whitespace-nowrap">{u.name}</span>
+                        <img
+                          src={fm.crestPath}
+                          alt={fm.shortName}
+                          title={lang === 'fr' ? fm.nameFr : fm.nameEn}
+                          referrerPolicy="no-referrer"
+                          className="w-4 h-4 object-contain shrink-0"
+                        />
+                      </div>
+                    </td>
+                    <td className="py-2 px-3 text-stone-300 whitespace-nowrap">
+                      {labelArmour(u.armourType, lang, true)}
+                    </td>
+                    <td className="py-2 px-3 text-right font-mono-num text-stone-200">
+                      {sum?.effectiveCost}
+                    </td>
+                    <td className="py-2 px-3 text-right font-mono-num text-stone-300">
+                      {u.pop === 0 ? 'Cmd' : u.pop}
+                    </td>
+                    <td className="py-2 px-3 text-right font-mono-num text-stone-200">
+                      {u.hp.toLocaleString()}
+                    </td>
+                    <td className="py-2 px-3 text-right font-mono-num text-stone-300">{u.armour}</td>
+                    <td className="py-2 px-3 text-right font-mono-num text-stone-300">
+                      {u.rangedDps > 0 ? Math.round(u.rangedDps) : '—'}
+                    </td>
+                    <td className="py-2 px-3 text-right font-mono-num text-stone-300">
+                      {u.meleeDps > 0 ? Math.round(u.meleeDps) : '—'}
+                    </td>
+                    <td className="py-2 px-3 text-right font-mono-num font-bold text-[#F0CA73]">
+                      {wr}%
+                    </td>
+                    <td className="py-2 px-3 text-stone-300 whitespace-nowrap">{topAnti}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        /* VUE MATRICE TYPOLOGIQUE */
+        <div className="dow-panel rounded-md overflow-x-auto max-h-[78vh]">
+          <table className="w-full border-collapse text-xs">
+            <thead className="sticky top-0 z-10 bg-[#151A24] border-b border-[#3A301F] text-stone-300">
+              <tr>
+                <th className="py-2.5 px-3 text-left font-semibold">
+                  {lang === 'fr' ? 'Unité' : 'Unit'}
+                </th>
+                <th
+                  onClick={() => setMatrixSort('winRate')}
+                  className="py-2.5 px-2.5 text-right font-semibold cursor-pointer hover:text-[#F0CA73] whitespace-nowrap"
+                >
+                  {lang === 'fr' ? 'Duels %' : 'Duel %'}
+                </th>
+                {USAGE_KEYS.map((uk) => (
+                  <th
+                    key={uk}
+                    onClick={() => setMatrixSort(uk)}
+                    className={`py-2.5 px-2.5 text-right font-semibold cursor-pointer whitespace-nowrap hover:text-[#F0CA73] ${
+                      matrixSort === uk ? 'text-[#F0CA73]' : ''
+                    }`}
+                  >
+                    {lang === 'fr' ? USAGE_META[uk].shortFr : USAGE_META[uk].shortEn}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#222732]">
+              {sortedForMatrix.map((u) => {
+                const sum = summaries[u.id];
+                const fm = FACTIONS[u.faction];
+                const ts = TIER_STYLE[sum?.tier || 'C'];
+                return (
+                  <tr
+                    key={u.id}
+                    onClick={() => onSelectUnit(u.id)}
+                    className="cursor-pointer hover:bg-[#191F2B]"
+                  >
+                    <td className="py-1.5 px-3 whitespace-nowrap">
+                      <div className="flex items-center gap-2">
+                        <span className={`font-display text-sm font-extrabold w-4 ${ts.text}`}>
+                          {sum?.tier}
+                        </span>
+                        <UnitPortrait unit={u} className="w-5 h-7 rounded-xs border border-[#2F3643]" />
+                        <span className="font-medium text-stone-100">{u.name}</span>
+                        <img
+                          src={fm.crestPath}
+                          alt={fm.shortName}
+                          referrerPolicy="no-referrer"
+                          className="w-3.5 h-3.5 object-contain shrink-0"
+                        />
+                      </div>
+                    </td>
+                    <td className="py-1.5 px-2.5 text-right font-mono-num font-bold text-stone-100">
+                      {Math.round((sum?.winRate || 0) * 100)}%
+                    </td>
+                    {USAGE_KEYS.map((uk) => {
+                      const pct = sum?.usagePct[uk] ?? 0;
+                      const hue = Math.round(pct * 1.2);
+                      const bgAlpha = pct >= 70 ? 0.28 : pct >= 45 ? 0.14 : 0.05;
+                      return (
+                        <td
+                          key={uk}
+                          className="py-1.5 px-2.5 text-right font-mono-num font-medium"
+                          style={{
+                            backgroundColor: `hsla(${hue}, 65%, 45%, ${bgAlpha})`,
+                            color: pct >= 75 ? '#f5da9a' : pct >= 45 ? '#e7e5e4' : '#78716c',
+                          }}
+                        >
+                          {pct}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}

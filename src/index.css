@@ -1,0 +1,81 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-display: 'Cinzel', Georgia, serif;
+    --font-sans: 'Plus Jakarta Sans', system-ui, sans-serif;
+    --font-mono: 'JetBrains Mono', monospace;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-color: #090b0e;
+    color: #e7e5e4;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: var(--font-display);
+  }
+
+  .font-mono-num {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Dawn of War IV Kronus armor-plate surface */
+.dow-panel {
+  background: linear-gradient(180deg, #131720 0%, #0e1117 100%);
+  border: 1px solid #292f3b;
+  box-shadow:
+    inset 0 1px 0 rgba(212, 168, 83, 0.14),
+    0 10px 28px rgba(0, 0, 0, 0.45);
+}
+
+.dow-subpanel {
+  background: #090b0f;
+  border: 1px solid #232833;
+}
+
+/* 45-degree chamfered corner cut for Imperial tactical plates */
+.dow-chamfer {
+  clip-path: polygon(
+    7px 0,
+    100% 0,
+    100% calc(100% - 7px),
+    calc(100% - 7px) 100%,
+    0 100%,
+    0 7px
+  );
+}
+
+.dow-chamfer-sm {
+  clip-path: polygon(
+    5px 0,
+    100% 0,
+    100% calc(100% - 5px),
+    calc(100% - 5px) 100%,
+    0 100%,
+    0 5px
+  );
+}
+
+/* Tarnished Imperial brass scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: #090b0e;
+}
+::-webkit-scrollbar-thumb {
+  background: #473b26;
+  border-radius: 2px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #7d6235;
+}

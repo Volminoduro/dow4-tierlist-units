@@ -1,0 +1,586 @@
+import { useMemo } from 'react';
+import { ArrowRightLeft, Pin, Swords, X } from 'lucide-react';
+import {
+  ARMOUR_TYPES,
+  FACTIONS,
+  TIER_STYLE,
+  USAGE_KEYS,
+  USAGE_META,
+  labelArmour,
+  labelRole,
+} from '../data/dow4Metadata';
+import { COPY } from '../data/i18n';
+import {
+  computeBaseCost,
+  computeEffectiveCost,
+  computeEffectiveHp,
+  planDuel,
+  simulateDuel,
+} from '../sim/dow4Sim';
+import type { Dow4Unit, Lang, SimSettings, UnitDuelSummary } from '../types/dow4';
+import { GameSprite, ResourceIcon, RoleIcon, UnitPortrait } from './RoleIcon';
+
+interface UnitDetailDrawerProps {
+  lang: Lang;
+  unit: Dow4Unit | null;
+  allUnits: Dow4Unit[];
+  summaries: Record<string, UnitDuelSummary>;
+  settings: SimSettings;
+  pinnedUnitId: string | null;
+  onTogglePin: (id: string) => void;
+  onClose: () => void;
+  onSelectUnit: (id: string) => void;
+  onTestInDuelLab: (unitAId: string, unitBId?: string) => void;
+}
+
+function DeltaTag({ val, refVal, higherIsBetter = true }: { val: number; refVal?: number; higherIsBetter?: boolean }) {
+  if (refVal == null) return null;
+  const diff = Math.round((val - refVal) * 10) / 10;
+  if (Math.abs(diff) < 0.05) {
+    return <span className="font-mono-num text-[11px] text-stone-500 ml-1.5">=</span>;
+  }
+  const good = higherIsBetter ? diff > 0 : diff < 0;
+  return (
+    <span className={`font-mono-num text-[11px] font-semibold ml-1.5 ${good ? 'text-emerald-400' : 'text-red-400'}`}>
+      {diff > 0 ? `+${diff}` : `${diff}`}
+    </span>
+  );
+}
+
+export function UnitDetailDrawer({
+  lang,
+  unit,
+  allUnits,
+  summaries,
+  settings,
+  pinnedUnitId,
+  onTogglePin,
+  onClose,
+  onSelectUnit,
+  onTestInDuelLab,
+}: UnitDetailDrawerProps) {
+  const c = COPY[lang];
+
+  const unitById = useMemo(
+    () => Object.fromEntries(allUnits.map((u) => [u.id, u])),
+    [allUnits]
+  );
+
+  const pinnedUnit = pinnedUnitId && unit && pinnedUnitId !== unit.id ? unitById[pinnedUnitId] || null : null;
+
+  const directDuel = useMemo(() => {
+    if (!unit || !pinnedUnit) return null;
+    const costA = computeEffectiveCost(unit, settings);
+    const costB = computeEffectiveCost(pinnedUnit, settings);
+    const plan = planDuel(unit, pinnedUnit, settings, costA, costB);
+    if (!plan) return null;
+    return simulateDuel(unit, pinnedUnit, plan, settings);
+  }, [unit, pinnedUnit, settings]);
+
+  if (!unit) return null;
+
+  const sum = summaries[unit.id];
+  const pinnedSum = pinnedUnit ? summaries[pinnedUnit.id] : null;
+  const fm = FACTIONS[unit.faction];
+  const ts = TIER_STYLE[sum?.tier || 'C'];
+  const isPinned = pinnedUnitId === unit.id;
+
+  const sortedUsages = USAGE_KEYS.slice().sort(
+    (a, b) => (sum?.usagePct[b] || 0) - (sum?.usagePct[a] || 0)
+  );
+  const topUsages = sortedUsages.slice(0, 3);
+  const otherUsages = sortedUsages.slice(3);
+
+  const baseCost = computeBaseCost(unit, settings);
+  const ehp = computeEffectiveHp(unit, settings);
+
+  return (
+    <aside
+      aria-label={unit.name}
+      className="fixed inset-y-0 right-0 z-40 w-full sm:w-[430px] border-l border-[#3D311D] bg-[#0D1016] shadow-2xl flex flex-col"
+    >
+      {/* Sticky Header */}
+      <div className="border-b border-[#2C2820] bg-[#131720] p-4 shrink-0">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-start gap-3 min-w-0">
+            <div className="relative shrink-0">
+              <UnitPortrait
+                unit={unit}
+                className="dow-chamfer w-14 h-20 border border-[#5A4728]"
+              />
+              <img
+                src={fm.crestPath}
+                alt={lang === 'fr' ? fm.nameFr : fm.nameEn}
+                referrerPolicy="no-referrer"
+                className="absolute -bottom-1 -right-1 w-5 h-5 object-contain p-0.5 rounded-xs bg-[#090B0E] border border-[#4D3F27]"
+              />
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <span className={`font-display text-xl font-extrabold leading-none ${ts.text}`}>
+                  {sum?.tier}
+                </span>
+                <RoleIcon unit={unit} className="w-4 h-4" />
+                <h2 className="font-display text-lg font-bold text-stone-100 truncate">
+                  {unit.name}
+                </h2>
+              </div>
+              <p className="mt-0.5 text-xs text-stone-400 truncate">
+                {lang === 'fr' ? fm.nameFr : fm.nameEn} · {labelRole(unit.role, lang)}
+              </p>
+              <p className="mt-0.5 text-xs text-stone-400">
+                {labelArmour(unit.armourType, lang)} · {unit.models} {lang === 'fr' ? 'fig.' : 'mod.'} · {unit.tierBuilding || 'Base'}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => onTogglePin(unit.id)}
+              title={isPinned ? c.unpinUnit : c.pinUnit}
+              className={`p-2 rounded-sm border text-xs transition-colors cursor-pointer ${
+                isPinned
+                  ? 'border-[#C99B3B] bg-[#C99B3B]/20 text-[#F0CA73]'
+                  : 'border-[#2E3440] bg-[#171C27] text-stone-300 hover:border-[#C99B3B]/50 hover:text-[#F0CA73]'
+              }`}
+            >
+              <Pin className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              title={lang === 'fr' ? 'Fermer' : 'Close'}
+              className="p-2 rounded-sm border border-[#2E3440] bg-[#171C27] text-stone-300 hover:border-stone-500 hover:text-white transition-colors cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* Action Button to Duel Lab */}
+        <button
+          type="button"
+          onClick={() => onTestInDuelLab(unit.id, pinnedUnit?.id)}
+          className="dow-chamfer-sm mt-3 w-full flex items-center justify-center gap-2 border border-[#8C1D18] bg-gradient-to-r from-[#6E1714]/70 via-[#8C1D18]/80 to-[#6E1714]/70 py-1.5 text-xs font-semibold text-[#F5DA9A] hover:brightness-110 transition-all cursor-pointer"
+        >
+          <Swords className="w-3.5 h-3.5" />
+          <span>{c.openInDuelLab}</span>
+        </button>
+      </div>
+
+      {/* Scrollable Body */}
+      <div className="flex-1 overflow-y-auto p-4 space-y-5 text-xs">
+        {/* Pinned Comparison Banner */}
+        {pinnedUnit && (
+          <div className="rounded-sm border border-[#C99B3B]/45 bg-[#C99B3B]/10 p-3 space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-[#F2D58E] font-medium">
+                <ArrowRightLeft className="w-3.5 h-3.5" />
+                <span>
+                  {c.comparingTo} <strong>{pinnedUnit.name}</strong>
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => onTogglePin(pinnedUnit.id)}
+                className="text-[11px] text-stone-300 hover:text-white underline cursor-pointer"
+              >
+                {c.unpinUnit}
+              </button>
+            </div>
+            {directDuel && (
+              <div className="text-xs text-stone-200">
+                {c.directDuel} ({directDuel.countA}× vs {directDuel.countB}×) :{' '}
+                <strong
+                  className={
+                    directDuel.winner === 'A'
+                      ? 'text-emerald-400'
+                      : directDuel.winner === 'B'
+                        ? 'text-red-400'
+                        : 'text-stone-300'
+                  }
+                >
+                  {directDuel.winner === 'A' ? c.wins : directDuel.winner === 'B' ? c.loses : c.draw}
+                </strong>{' '}
+                <span className="font-mono-num text-stone-400">
+                  ({c.margin} {Math.round(Math.abs(directDuel.margin) * 100)}%)
+                </span>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Brief Key Metrics Grid */}
+        <div className="grid grid-cols-3 gap-2">
+          <div className="rounded-sm border border-[#272D38] bg-[#141822] p-2.5">
+            <span className="block text-[11px] text-stone-400">{c.winRate}</span>
+            <div className="mt-0.5 flex items-baseline">
+              <span className="font-mono-num text-base font-bold text-[#F0CA73]">
+                {Math.round((sum?.winRate || 0) * 100)}%
+              </span>
+              {pinnedSum && (
+                <DeltaTag
+                  val={Math.round((sum?.winRate || 0) * 100)}
+                  refVal={Math.round(pinnedSum.winRate * 100)}
+                />
+              )}
+            </div>
+          </div>
+
+          <div className="rounded-sm border border-[#272D38] bg-[#141822] p-2.5">
+            <span className="flex items-center gap-1 text-[11px] text-stone-400">
+              <GameSprite spriteId="u46" className="w-3 h-3" />
+              PV / EHP
+            </span>
+            <div className="mt-0.5 flex items-baseline">
+              <span className="font-mono-num text-base font-bold text-stone-100">
+                {unit.hp.toLocaleString()}
+              </span>
+              {pinnedUnit && <DeltaTag val={unit.hp} refVal={pinnedUnit.hp} />}
+            </div>
+          </div>
+
+          <div className="rounded-sm border border-[#272D38] bg-[#141822] p-2.5">
+            <span className="flex items-center gap-1 text-[11px] text-stone-400">
+              <GameSprite spriteId="u42" className="w-3 h-3" />
+              {lang === 'fr' ? 'Armure' : 'Armour'}
+            </span>
+            <div className="mt-0.5 flex items-baseline">
+              <span className="font-mono-num text-base font-bold text-stone-100">{unit.armour}</span>
+              {pinnedUnit && <DeltaTag val={unit.armour} refVal={pinnedUnit.armour} />}
+            </div>
+          </div>
+        </div>
+
+        {/* Real Cost & Logistics Breakdown */}
+        <section className="space-y-2">
+          <h3 className="font-display text-sm font-bold tracking-wider uppercase text-[#E2BC6B]">
+            {c.costBreakdown}
+          </h3>
+          <div className="divide-y divide-[#232833] rounded-sm border border-[#272D38] bg-[#141822] px-3">
+            <div className="flex justify-between py-2">
+              <span className="text-stone-400">{c.productionCost}</span>
+              <span className="inline-flex items-center gap-2 font-mono-num text-stone-200">
+                {unit.dom > 0 ? (
+                  <span className="inline-flex items-center gap-1">
+                    <ResourceIcon kind="dom" className="w-3.5 h-3.5" />
+                    {unit.dom} Dominion
+                  </span>
+                ) : (
+                  <>
+                    <span className="inline-flex items-center gap-1">
+                      <ResourceIcon kind="req" className="w-3.5 h-3.5" />
+                      {unit.req}
+                    </span>
+                    {unit.pow > 0 && (
+                      <span className="inline-flex items-center gap-1">
+                        <ResourceIcon kind="pow" className="w-3.5 h-3.5" />
+                        {unit.pow}
+                      </span>
+                    )}
+                  </>
+                )}
+                {unit.waaaghReq > 0 && (
+                  <span className="inline-flex items-center gap-1 text-orange-300">
+                    <ResourceIcon kind="waaagh" className="w-3.5 h-3.5" />
+                    {unit.waaaghReq}
+                  </span>
+                )}
+              </span>
+            </div>
+            <div className="flex justify-between py-2">
+              <span className="text-stone-400">{c.effectiveCost}</span>
+              <span className="font-mono-num font-semibold text-[#F0CA73]">
+                {sum?.effectiveCost ?? baseCost} Réq. éq.
+                {pinnedSum && (
+                  <DeltaTag
+                    val={sum?.effectiveCost ?? baseCost}
+                    refVal={pinnedSum.effectiveCost}
+                    higherIsBetter={false}
+                  />
+                )}
+              </span>
+            </div>
+            <div className="flex justify-between py-2">
+              <span className="inline-flex items-center gap-1.5 text-stone-400">
+                <GameSprite spriteId="u15" className="w-3.5 h-3.5" />
+                {c.population}
+              </span>
+              <span className="font-mono-num text-stone-200">
+                {unit.pop === 0 ? '0 (Commandant · max 1)' : `${unit.pop} (${sum?.popSlots}× à ${settings.popCap} pop)`}
+              </span>
+            </div>
+            <div className="flex justify-between py-2">
+              <span className="text-stone-400">{c.upkeepPerMin}</span>
+              <span className="font-mono-num text-stone-200">
+                {unit.upkeep > 0 ? `${unit.upkeep} / min` : '—'}
+              </span>
+            </div>
+            <div className="flex justify-between py-2">
+              <span className="text-stone-400">{c.reinforceCost}</span>
+              <span className="font-mono-num text-stone-200">
+                {unit.reinforceCost > 0
+                  ? `${unit.reinforceCost} ${unit.reinforceRes || ''} / fig. (${unit.reinforceTime}s)`
+                  : unit.regenModelSec
+                    ? `+1 fig. / ${unit.regenModelSec}s (Réanimation)`
+                    : '—'}
+              </span>
+            </div>
+          </div>
+        </section>
+
+        {/* Usage Typology */}
+        <section className="space-y-2">
+          <h3 className="font-display text-sm font-bold tracking-wider uppercase text-[#E2BC6B]">
+            {lang === 'fr' ? 'À quoi elle sert (centiles)' : 'What it does (percentiles)'}
+          </h3>
+          <div className="space-y-2">
+            {topUsages.map((uk) => {
+              const pct = sum?.usagePct[uk] ?? 0;
+              return (
+                <div key={uk} className="space-y-1">
+                  <div className="flex justify-between text-xs">
+                    <span className="text-stone-200">{lang === 'fr' ? USAGE_META[uk].fr : USAGE_META[uk].en}</span>
+                    <span className="font-mono-num font-semibold text-[#F0CA73]">
+                      {pct}/100
+                      {pinnedSum && <DeltaTag val={pct} refVal={pinnedSum.usagePct[uk]} />}
+                    </span>
+                  </div>
+                  <div className="h-1.5 rounded-sm bg-[#222732] overflow-hidden">
+                    <div
+                      className="h-full bg-gradient-to-r from-[#8C1D18] to-[#D4A853]"
+                      style={{ width: `${pct}%` }}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          <details className="pt-1">
+            <summary className="text-stone-400 hover:text-stone-200 cursor-pointer">
+              {lang === 'fr' ? 'Autres typologies' : 'Other roles'}
+            </summary>
+            <div className="mt-2 space-y-1.5">
+              {otherUsages.map((uk) => {
+                const pct = sum?.usagePct[uk] ?? 0;
+                return (
+                  <div key={uk} className="flex items-center justify-between text-stone-400">
+                    <span>{lang === 'fr' ? USAGE_META[uk].fr : USAGE_META[uk].en}</span>
+                    <span className="font-mono-num">{pct}/100</span>
+                  </div>
+                );
+              })}
+            </div>
+          </details>
+        </section>
+
+        {/* Duel Results vs Armour Categories + Matchups */}
+        {sum && (
+          <section className="space-y-2">
+            <h3 className="font-display text-sm font-bold tracking-wider uppercase text-[#E2BC6B]">
+              {c.duelResults}
+            </h3>
+            <div className="rounded-sm border border-[#272D38] bg-[#141822] p-3 space-y-2">
+              <div className="grid grid-cols-2 gap-x-4 gap-y-1.5">
+                {ARMOUR_TYPES.map((at) => {
+                  const v = sum.vsArmour[at];
+                  return (
+                    <div key={at} className="flex justify-between">
+                      <span className="text-stone-400">vs {labelArmour(at, lang, true)}</span>
+                      <span className="font-mono-num font-semibold text-stone-200">
+                        {v != null ? `${Math.round(v * 100)}%` : '—'}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="pt-2 border-t border-[#232833] space-y-1.5">
+                <div>
+                  <span className="text-emerald-400 font-semibold">{c.bestMatchups} : </span>
+                  <span className="text-stone-300">
+                    {sum.best.slice(0, 3).map((b, i) => (
+                      <span key={b.id}>
+                        {i > 0 && ', '}
+                        <button
+                          type="button"
+                          onClick={() => onSelectUnit(b.id)}
+                          className="hover:text-[#F0CA73] underline decoration-stone-600 cursor-pointer"
+                        >
+                          {unitById[b.id]?.name || b.id}
+                        </button>{' '}
+                        <span className="font-mono-num text-stone-400">
+                          (+{Math.round(b.margin * 100)}%)
+                        </span>
+                      </span>
+                    ))}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-red-400 font-semibold">{c.worstMatchups} : </span>
+                  <span className="text-stone-300">
+                    {sum.worst.slice(0, 3).map((w, i) => (
+                      <span key={w.id}>
+                        {i > 0 && ', '}
+                        <button
+                          type="button"
+                          onClick={() => onSelectUnit(w.id)}
+                          className="hover:text-[#F0CA73] underline decoration-stone-600 cursor-pointer"
+                        >
+                          {unitById[w.id]?.name || w.id}
+                        </button>{' '}
+                        <span className="font-mono-num text-stone-400">
+                          ({Math.round(w.margin * 100)}%)
+                        </span>
+                      </span>
+                    ))}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </section>
+        )}
+
+        {/* Wargear Upgrades */}
+        {unit.wargear.length > 0 && (
+          <section className="space-y-2">
+            <h3 className="font-display text-sm font-bold tracking-wider uppercase text-[#E2BC6B]">
+              {c.wargearTitle} ({unit.wargear.length})
+            </h3>
+            <div className="divide-y divide-[#232833] rounded-sm border border-[#272D38] bg-[#141822] px-3">
+              {unit.wargear.map((wg) => (
+                <div key={wg.name} className="py-2 flex items-center justify-between gap-2">
+                  <span className="text-stone-200 font-medium">{wg.name}</span>
+                  <span className="inline-flex items-center gap-1.5 font-mono-num text-[#F0CA73]/90 shrink-0">
+                    {wg.req > 0 && (
+                      <span className="inline-flex items-center gap-0.5">
+                        <ResourceIcon kind="req" className="w-3 h-3" />
+                        {wg.req}
+                      </span>
+                    )}
+                    {wg.pow > 0 && (
+                      <span className="inline-flex items-center gap-0.5">
+                        <ResourceIcon kind="pow" className="w-3 h-3" />
+                        {wg.pow}
+                      </span>
+                    )}
+                    {wg.dom > 0 && (
+                      <span className="inline-flex items-center gap-0.5">
+                        <ResourceIcon kind="dom" className="w-3 h-3" />
+                        {wg.dom}
+                      </span>
+                    )}
+                    {wg.hpBonus > 0 ? ` · +${wg.hpBonus} PV` : ''}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* Weapons */}
+        <section className="space-y-2">
+          <h3 className="font-display text-sm font-bold tracking-wider uppercase text-[#E2BC6B]">
+            {c.weaponsTitle}
+          </h3>
+          <div className="space-y-2">
+            {unit.weapons
+              .filter((w) => !w.isAbility)
+              .map((w, idx) => (
+                <div key={`${w.name}-${idx}`} className="rounded-sm border border-[#272D38] bg-[#141822] p-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 font-semibold text-stone-100">
+                      <GameSprite
+                        spriteId={w.kind === 'melee' ? 'u50' : 'u51'}
+                        className="w-3.5 h-3.5"
+                      />
+                      {w.name}
+                      {w.count > 1 ? ` ×${w.count}` : ''}
+                    </span>
+                    <span className="font-mono-num font-bold text-[#F0CA73]">
+                      {w.dps > 0 ? `${w.dps} DPS` : 'Spécial'}
+                    </span>
+                  </div>
+                  <div className="mt-1 text-[11px] text-stone-400">
+                    <span className="font-mono-num">PA {w.pen}</span>
+                    <span className="mx-1.5 text-stone-600">·</span>
+                    <span className="font-mono-num">{lang === 'fr' ? 'Portée' : 'Range'} {w.range}</span>
+                    {w.perModelHit && (
+                      <>
+                        <span className="mx-1.5 text-stone-600">·</span>
+                        <span className="text-sky-300">Zone (r={w.splashRadius})</span>
+                      </>
+                    )}
+                    {w.movingMult < 1 && (
+                      <>
+                        <span className="mx-1.5 text-stone-600">·</span>
+                        <span>{w.movingMult === 0 ? 'Statique' : `Mouv. ×${w.movingMult}`}</span>
+                      </>
+                    )}
+                  </div>
+                  {Object.keys(w.mults).length > 0 && (
+                    <div className="mt-1.5 flex flex-wrap gap-x-2.5 gap-y-0.5 text-[11px] text-stone-400 font-mono-num">
+                      {Object.entries(w.mults)
+                        .filter(([, m]) => m !== 1)
+                        .map(([k, m]) => (
+                          <span key={k} className={m && m > 1 ? 'text-emerald-400' : 'text-red-400'}>
+                            {k}: ×{m}
+                          </span>
+                        ))}
+                    </div>
+                  )}
+                </div>
+              ))}
+          </div>
+        </section>
+
+        {/* Full Combat Specs */}
+        <section className="space-y-2 pb-4">
+          <h3 className="font-display text-sm font-bold tracking-wider uppercase text-[#E2BC6B]">
+            {c.statsTitle}
+          </h3>
+          <div className="divide-y divide-[#232833] rounded-sm border border-[#272D38] bg-[#141822] px-3">
+            <div className="flex justify-between py-1.5">
+              <span className="text-stone-400">EHP ({lang === 'fr' ? 'Encaissement effectif' : 'Effective HP'})</span>
+              <span className="font-mono-num text-stone-200">
+                {ehp.toLocaleString()}
+                {pinnedUnit && <DeltaTag val={ehp} refVal={computeEffectiveHp(pinnedUnit, settings)} />}
+              </span>
+            </div>
+            <div className="flex justify-between py-1.5">
+              <span className="text-stone-400">{lang === 'fr' ? 'DPS Tir / Mêlée' : 'Ranged / Melee DPS'}</span>
+              <span className="font-mono-num text-stone-200">
+                {Math.round(unit.rangedDps)} / {Math.round(unit.meleeDps)}
+              </span>
+            </div>
+            <div className="flex justify-between py-1.5">
+              <span className="text-stone-400">{lang === 'fr' ? 'Portée / Vitesse' : 'Range / Speed'}</span>
+              <span className="font-mono-num text-stone-200">
+                {unit.range} / {unit.speed}
+              </span>
+            </div>
+            <div className="flex justify-between py-1.5">
+              <span className="text-stone-400">{lang === 'fr' ? 'Taille / Spécialiste mêlée' : 'Size / Melee Spec.'}</span>
+              <span className="font-mono-num text-stone-200">
+                {unit.size} · {unit.meleeSpecialist ? 'Oui (×0.7 mêlée subie)' : 'Non'}
+              </span>
+            </div>
+            {unit.aoc > 0 && (
+              <div className="flex justify-between py-1.5">
+                <span className="text-stone-400">Armour of Contempt</span>
+                <span className="font-mono-num text-[#F0CA73]">+{unit.aoc} PV bouclier</span>
+              </div>
+            )}
+            {unit.invSave > 0 && (
+              <div className="flex justify-between py-1.5">
+                <span className="text-stone-400">{lang === 'fr' ? 'Sauvegarde invulnérable' : 'Invulnerable save'}</span>
+                <span className="font-mono-num text-sky-300">{Math.round(unit.invSave * 100)}%</span>
+              </div>
+            )}
+          </div>
+        </section>
+      </div>
+    </aside>
+  );
+}

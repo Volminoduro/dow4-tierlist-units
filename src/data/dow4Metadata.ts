@@ -1,0 +1,204 @@
+import type { ArmourType, FactionId, Lang, TierGrade, UsageKey } from '../types/dow4';
+
+export interface FactionMeta {
+  id: FactionId;
+  nameFr: string;
+  nameEn: string;
+  shortName: string;
+  accent: string;
+  crestPath: string;
+  mechanicTitleFr: string;
+  mechanicTitleEn: string;
+  mechanicDescFr: string;
+  mechanicDescEn: string;
+  currencyFr: string;
+  currencyEn: string;
+}
+
+export const FACTIONS: Record<FactionId, FactionMeta> = {
+  'space-marines': {
+    id: 'space-marines',
+    nameFr: 'Space Marines',
+    nameEn: 'Space Marines',
+    shortName: 'SM',
+    accent: '#D4A34A',
+    crestPath: './src/assets/game/factions/space-marines.webp',
+    mechanicTitleFr: 'Armure du Mépris',
+    mechanicTitleEn: 'Armour of Contempt',
+    mechanicDescFr: 'Les escouades accumulent un bouclier de PV bonus (Armure du Mépris) lors des éliminations et pertes d’escouade. Équipements polyvalents et forte armure.',
+    mechanicDescEn: 'Squads build an Armour of Contempt bonus HP buffer on kills and squad losses. Versatile wargear and high base armour.',
+    currencyFr: 'Réquisition + Énergie',
+    currencyEn: 'Requisition + Power',
+  },
+  orks: {
+    id: 'orks',
+    nameFr: 'Orks',
+    nameEn: 'Orks',
+    shortName: 'ORK',
+    accent: '#E07A3B',
+    crestPath: './src/assets/game/factions/orks.webp',
+    mechanicTitleFr: 'Waaagh! & Marée Verte',
+    mechanicTitleEn: 'Waaagh! & Green Tide',
+    mechanicDescFr: 'Les seuils de Waaagh! débloquent les unités lourdes sans être dépensés. Effectifs nombreux à faible coût unitaire et spécialistes de mêlée.',
+    mechanicDescEn: 'Waaagh! thresholds unlock heavy units without being spent. High-model squads at low cost with strong melee specialists.',
+    currencyFr: 'Réquisition + Énergie (seuil Waaagh!)',
+    currencyEn: 'Requisition + Power (Waaagh! gate)',
+  },
+  necrons: {
+    id: 'necrons',
+    nameFr: 'Nécrons',
+    nameEn: 'Necrons',
+    shortName: 'NEC',
+    accent: '#34D399',
+    crestPath: './src/assets/game/factions/necrons.webp',
+    mechanicTitleFr: 'Dominion & Protocole de Réanimation',
+    mechanicTitleEn: 'Dominion & Reanimation Protocols',
+    mechanicDescFr: 'Économie unifiée en Dominion via la Matrice énergétique. L’infanterie régénère automatiquement ses figurines tombées au combat (+1 fig. / 14–20 s).',
+    mechanicDescEn: 'Unified Dominion economy via Power Matrix. Infantry automatically restores fallen models in combat (+1 model / 14–20 s).',
+    currencyFr: 'Dominion',
+    currencyEn: 'Dominion',
+  },
+  'adeptus-mechanicus': {
+    id: 'adeptus-mechanicus',
+    nameFr: 'Adeptus Mechanicus',
+    nameEn: 'Adeptus Mechanicus',
+    shortName: 'ADM',
+    accent: '#F87171',
+    crestPath: './src/assets/game/factions/adeptus-mechanicus.webp',
+    mechanicTitleFr: 'Réseau Noosphère & Sauvegardes Invulnérables',
+    mechanicTitleEn: 'Noosphere Network & Invulnerable Saves',
+    mechanicDescFr: 'Le réseau Noosphère réduit les coûts et optimise la cadence. De nombreuses unités disposent d’une sauvegarde invulnérable (10–20 %) contre la pénétration.',
+    mechanicDescEn: 'Noosphere Network boosts fabrication efficiency. Many units carry Invulnerable Saves (10–20%) against high-AP fire.',
+    currencyFr: 'Réquisition + Énergie',
+    currencyEn: 'Requisition + Power',
+  },
+};
+
+export const FACTION_ORDER: FactionId[] = [
+  'space-marines',
+  'orks',
+  'necrons',
+  'adeptus-mechanicus',
+];
+
+export const ARMOUR_TYPES: ArmourType[] = [
+  'Infantry',
+  'Heavy infantry',
+  'Vehicle',
+  'Monster',
+  'Hero',
+];
+
+export const ARMOUR_LABEL: Record<ArmourType, { fr: string; en: string; shortFr: string; shortEn: string }> = {
+  Infantry: { fr: 'Infanterie', en: 'Infantry', shortFr: 'Infanterie', shortEn: 'Infantry' },
+  'Heavy infantry': { fr: 'Infanterie lourde', en: 'Heavy infantry', shortFr: 'Inf. lourde', shortEn: 'Heavy Inf.' },
+  Vehicle: { fr: 'Véhicule', en: 'Vehicle', shortFr: 'Véhicule', shortEn: 'Vehicle' },
+  Monster: { fr: 'Monstre', en: 'Monster', shortFr: 'Monstre', shortEn: 'Monster' },
+  Hero: { fr: 'Héros', en: 'Hero', shortFr: 'Héros', shortEn: 'Hero' },
+};
+
+export const ROLE_LABEL_FR: Record<string, string> = {
+  'Melee Infantry': 'Infanterie de mêlée',
+  Commander: 'Commandant',
+  'Sniper Infantry': 'Infanterie tireur d’élite',
+  'Anti-Armour Infantry': 'Infanterie antichar',
+  'Anti-Infantry Vehicle': 'Véhicule anti-infanterie',
+  'Anti-Armour Vehicle': 'Véhicule antichar',
+  'Light Infantry': 'Infanterie légère',
+  'All-Purpose Infantry': 'Infanterie polyvalente',
+  'Anti-Infantry Walker': 'Marcheur anti-infanterie',
+  'All-Purpose Walker': 'Marcheur polyvalent',
+  'Super-Heavy Vehicle': 'Char super-lourd',
+  'Elite Infantry': 'Infanterie d’élite',
+  'Explosive Beasts': 'Bêtes explosives',
+  'Psyker Infantry': 'Infanterie psyker',
+  'Flying Infantry': 'Infanterie volante',
+  'Super-Heavy Walker': 'Marcheur super-lourd',
+  'Utility Infantry': 'Infanterie utilitaire',
+  'All-Purpose Vehicle': 'Véhicule polyvalent',
+  'Jump Infantry': 'Infanterie d’assaut',
+  'Flying Monster': 'Monstre volant',
+  'Anti-Armour Construct': 'Construct antichar',
+  'Light Constructs': 'Constructs légers',
+  'Utility Construct': 'Construct utilitaire',
+  'Melee Constructs': 'Constructs de mêlée',
+  'Super-Heavy Construct': 'Construct super-lourd',
+  'Elite Constructs': 'Constructs d’élite',
+  Vehicle: 'Véhicule lourd',
+};
+
+export const USAGE_META: Record<UsageKey, { fr: string; en: string; shortFr: string; shortEn: string }> = {
+  antiInfantry: { fr: 'Anti-Infanterie', en: 'Anti-Infantry', shortFr: 'Anti-Inf.', shortEn: 'Anti-Inf.' },
+  antiHeavy: { fr: 'Anti-Inf. lourde', en: 'Anti-Heavy Inf.', shortFr: 'Anti-Lourd', shortEn: 'Anti-Heavy' },
+  antiVehicle: { fr: 'Anti-Véhicule', en: 'Anti-Vehicle', shortFr: 'Anti-Véh.', shortEn: 'Anti-Veh.' },
+  antiMonster: { fr: 'Anti-Monstre & Cmd.', en: 'Anti-Monster & Cmd.', shortFr: 'Anti-Monst.', shortEn: 'Anti-Monst.' },
+  frontline: { fr: 'Ligne de front', en: 'Frontline Tank', shortFr: 'Encaissement', shortEn: 'Frontline' },
+  ranged: { fr: 'Appui feu / Portée', en: 'Ranged Firepower', shortFr: 'Tir portée', shortEn: 'Ranged' },
+  mobility: { fr: 'Choc & Mobilité', en: 'Shock & Mobility', shortFr: 'Mobilité', shortEn: 'Mobility' },
+};
+
+export const USAGE_KEYS: UsageKey[] = [
+  'antiInfantry',
+  'antiHeavy',
+  'antiVehicle',
+  'antiMonster',
+  'frontline',
+  'ranged',
+  'mobility',
+];
+
+export const TIER_ORDER: TierGrade[] = ['S', 'A', 'B', 'C', 'D', 'F'];
+
+export const TIER_STYLE: Record<TierGrade, { bg: string; border: string; text: string; descFr: string; descEn: string }> = {
+  S: {
+    bg: 'bg-gradient-to-b from-[#33240C] to-[#1A1307]',
+    border: 'border-[#C99B3B]/50',
+    text: 'text-[#F0CA73]',
+    descFr: 'Dominante · rentabilité exceptionnelle',
+    descEn: 'Dominant · exceptional efficiency',
+  },
+  A: {
+    bg: 'bg-gradient-to-b from-[#0E291F] to-[#081712]',
+    border: 'border-emerald-500/40',
+    text: 'text-emerald-300',
+    descFr: 'Très solide · pilier de liste',
+    descEn: 'Strong · reliable army staple',
+  },
+  B: {
+    bg: 'bg-gradient-to-b from-[#112433] to-[#0A151E]',
+    border: 'border-sky-500/35',
+    text: 'text-sky-300',
+    descFr: 'Équilibrée · efficace dans son rôle',
+    descEn: 'Balanced · solid in role',
+  },
+  C: {
+    bg: 'bg-gradient-to-b from-[#1C2029] to-[#12151C]',
+    border: 'border-stone-500/35',
+    text: 'text-stone-300',
+    descFr: 'Situationnelle · dépend du matchup',
+    descEn: 'Situational · matchup dependent',
+  },
+  D: {
+    bg: 'bg-gradient-to-b from-[#2E1B0E] to-[#190F08]',
+    border: 'border-orange-500/35',
+    text: 'text-orange-300',
+    descFr: 'Sous-optimale · coûteuse pour son impact',
+    descEn: 'Sub-optimal · costly for its impact',
+  },
+  F: {
+    bg: 'bg-gradient-to-b from-[#2F1013] to-[#19090B]',
+    border: 'border-red-500/40',
+    text: 'text-red-400',
+    descFr: 'Faible en duel direct / utilitaire pur',
+    descEn: 'Weak in direct duels / pure utility',
+  },
+};
+
+export function labelArmour(a: ArmourType, lang: Lang, short = false): string {
+  return short ? ARMOUR_LABEL[a][lang === 'fr' ? 'shortFr' : 'shortEn'] : ARMOUR_LABEL[a][lang];
+}
+
+export function labelRole(role: string, lang: Lang): string {
+  if (lang === 'en') return role;
+  return ROLE_LABEL_FR[role] || role;
+}

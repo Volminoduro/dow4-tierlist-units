@@ -1,6 +1,6 @@
 # Tier list des unités — Warhammer 40,000: Dawn of War IV
 
-Projet voisin de [tww3-tierlist-units](https://github.com/Volminoduro/tww3-tierlist-units) (même idée globale), mais **adapté aux règles de Dawn of War IV**. Ce document résume ce qui a été décidé avec le propriétaire ; rien n'est encore développé.
+Projet voisin de [tww3-tierlist-units](https://github.com/Volminoduro/tww3-tierlist-units) (même idée globale), **adapté aux règles de Dawn of War IV**.
 
 ## Objectif
 
@@ -11,13 +11,13 @@ Une **tier list des unités**. Pour chaque unité, on veut savoir :
 
 ## Périmètre
 
-- **Pour l'instant : la tier list seulement.** Pas de combat d'armées, de compositions ni de profil de campagne.
+- **Pour l'instant : la tier list seulement** (avec laboratoire de duels, fiches d'unités et méthodologie). Pas de combat d'armées, de compositions ni de profil de campagne.
 - Le modèle est celui de **Dawn of War IV**, pas une copie du simulateur de TWW3. Les règles du jeu priment : renforcement, équipements et armes d'escouade, armure, couvert, capacités, ressources.
 - Les catégories sont celles du jeu (types d'armure, infanterie, véhicule, etc.), pas celles de TWW3.
 
 ## Méthode : des duels, dans deux modes
 
-La tier list se déduit de **duels** (unité contre unité) joués par un simulateur propre à DoW4, partagé entre le navigateur et Node :
+La tier list se déduit de **duels** (unité contre unité) joués par un simulateur propre à DoW4 (`src/sim/dow4Sim.ts`) :
 
 | Mode | Ce qui borne chaque camp |
 |---|---|
@@ -28,20 +28,26 @@ Une unité qui prend peu de population est donc alignée en plus grand nombre da
 
 ## Données
 
-Le propriétaire peut **fournir des fichiers du jeu** ; à défaut, on utilisera des wikis. Sont utiles surtout :
+Les données actuelles (`src/data/dow4Units.ts`, `src/data/dow4Metadata.ts`, `src/assets/game/`) couvrent les stats d'unités, coûts, typologies et icônes ; elles ont vocation à être affinées à partir des fichiers du jeu fournis par le propriétaire :
 - stats d'unités (PV, armure, armes, dégâts, portée, vitesse) ;
 - coûts (ressources, population) et **limite de population** ;
 - renforcement et équipements ;
 - textes de localisation (noms).
 
-## Reste à trancher
+Voir aussi `TODO.md` (tâches) et `CLAUDE.md` (consignes).
 
-- Source et format des données.
-- Détail du simulateur de duel (renforcement en cours de combat, équipements, armure, couvert, capacités).
-- Liste des typologies d'usage, factions et modes de jeu visés.
+## Développement local & Déploiement GitHub Pages
 
-Voir aussi `TODO.md` (tâches) et `CLAUDE.md` (consignes pour Claude).
+**Prérequis :** Node.js 22+
+
+```bash
+npm install
+npm run dev      # serveur local sur http://localhost:3000
+npm run build    # build statique dans ./dist
+```
+
+Le déploiement sur **GitHub Pages** est géré automatiquement par `.github/workflows/deploy.yml` à chaque push sur `main`. Dans **Settings → Pages → Build and deployment → Source**, choisir **GitHub Actions**.
 
 ## Conventions
 
-Interface, commentaires et messages de commit en français ; pages statiques, sans build ni dépendance.
+Interface, commentaires et messages de commit en français.
