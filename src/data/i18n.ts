@@ -5,6 +5,8 @@ export interface CopyDict {
   navTierList: string;
   navUnits: string;
   navDuelLab: string;
+  navComps: string;
+  navBattle: string;
   navMethod: string;
   allFactions: string;
   duelModeTitle: string;
@@ -79,6 +81,8 @@ export const COPY: Record<Lang, CopyDict> = {
     navTierList: 'Tier List',
     navUnits: 'Unités',
     navDuelLab: 'Duel Lab',
+    navComps: 'Compositions',
+    navBattle: 'Combat',
     navMethod: 'Méthode',
     allFactions: 'Toutes les factions',
     duelModeTitle: 'Mode de simulation',
@@ -151,6 +155,8 @@ export const COPY: Record<Lang, CopyDict> = {
     navTierList: 'Tier List',
     navUnits: 'Units',
     navDuelLab: 'Duel Lab',
+    navComps: 'Compositions',
+    navBattle: 'Army Battle',
     navMethod: 'Methodology',
     allFactions: 'All Factions',
     duelModeTitle: 'Simulation Mode',

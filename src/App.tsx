@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
+import { ArmyBattleView } from './components/ArmyBattleView';
+import { CompositionsView } from './components/CompositionsView';
 import { DuelLabView } from './components/DuelLabView';
 import { MethodologyView } from './components/MethodologyView';
 import { SidebarFilters } from './components/SidebarFilters';
@@ -8,7 +10,7 @@ import { UnitDetailDrawer } from './components/UnitDetailDrawer';
 import { UnitsDatabaseView } from './components/UnitsDatabaseView';
 import { DOW4_UNITS } from './data/dow4Units';
 import { DEFAULT_SETTINGS, computeAllDuels, isCommander } from './sim/dow4Sim';
-import type { ArmourType, FactionId, Lang, SimSettings, UsageKey } from './types/dow4';
+import type { ArmyComposition, ArmourType, FactionId, Lang, SimSettings, UsageKey } from './types/dow4';
 
 const STORAGE_KEY = 'dow4_tierlist_prefs_v3';
 
@@ -41,6 +43,15 @@ export default function App() {
   }>({
     a: null,
     b: null,
+  });
+  const [armyBattleMatchup, setArmyBattleMatchup] = useState<{
+    compA: ArmyComposition | null;
+    compB: ArmyComposition | null;
+    nonce: number;
+  }>({
+    compA: null,
+    compB: null,
+    nonce: 0,
   });
 
   useEffect(() => {
@@ -137,6 +148,12 @@ export default function App() {
     setActiveTab('duellab');
   };
 
+  const handleLaunchArmyBattle = (compA: ArmyComposition, compB: ArmyComposition) => {
+    setArmyBattleMatchup((prev) => ({ compA, compB, nonce: prev.nonce + 1 }));
+    setSelectedVariantId(null);
+    setActiveTab('battle');
+  };
+
   return (
     <div id="top" className="relative min-h-screen flex flex-col bg-[#090B0E] text-stone-100">
       {/* Subtle Kronus gunmetal armor plate texture + Blood Ravens crimson vignette */}
@@ -219,6 +236,31 @@ export default function App() {
             initialWargearA={duelLabUnits.wargearA}
             initialUnitBId={duelLabUnits.b}
             initialWargearB={duelLabUnits.wargearB}
+          />
+        )}
+
+        {activeTab === 'comps' && (
+          <CompositionsView
+            lang={lang}
+            units={DOW4_UNITS}
+            summaries={summaries}
+            bestVariantByUnit={bestVariantByUnit}
+            settings={settings}
+            onSelectVariant={setSelectedVariantId}
+            onLaunchArmyBattle={handleLaunchArmyBattle}
+          />
+        )}
+
+        {activeTab === 'battle' && (
+          <ArmyBattleView
+            key={armyBattleMatchup.nonce}
+            lang={lang}
+            units={DOW4_UNITS}
+            summaries={summaries}
+            bestVariantByUnit={bestVariantByUnit}
+            settings={settings}
+            initialCompA={armyBattleMatchup.compA}
+            initialCompB={armyBattleMatchup.compB}
           />
         )}
 

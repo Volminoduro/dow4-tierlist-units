@@ -23,7 +23,7 @@ même idée globale, adaptée au jeu.
 - Application React + TypeScript + Tailwind CSS compilée par Vite (`npm run build` → `dist/`, `base: './'`).
 - Données d'unités dans `src/data/dow4Units.ts`, métadonnées dans `src/data/dow4Metadata.ts`, assets officiels dans `src/assets/game/`.
 - Simulateur de duels DoW4 dans `src/sim/dow4Sim.ts` (formule `squadDpsVs` partagée).
-- Socle **compositions d'armée** dans `src/sim/armySim.ts` et `src/types/dow4.ts` : validation (budget / limite de pop / max 1 Commandant / équipements), répartition par rôle, simulation multi-unités (`simulateArmyBattle`) et Elo — prêt pour un futur onglet Combat / Compositions et un générateur de pool (`tools/build_comps`).
+- **Compositions & Combat d'armées** dans `src/sim/armySim.ts`, `src/sim/compOptimizer.ts`, `src/components/CompositionsView.tsx` et `src/components/ArmyBattleView.tsx` : recherche évolutionnaire en meilleure réponse itérée, classement Elo des 4 factions, matrice inter-factions 4×4, constructeur par grille d'icônes à pastilles de tier et frise interactive seconde par seconde.
 - Déploiement statique sur GitHub Pages via `.github/workflows/deploy.yml` (Source : **GitHub Actions**).
 
 ### Prochaines étapes

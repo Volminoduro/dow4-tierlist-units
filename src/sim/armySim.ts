@@ -387,7 +387,7 @@ export function simulateArmyBattle(
 
     if (aliveA.length === 0 || aliveB.length === 0) break;
 
-    const stepSide = (attackers: SimFormation[], defenders: SimFormation[], dir: 1 | -1) => {
+    const stepSide = (attackers: SimFormation[], defenders: SimFormation[]) => {
       const dmgQueue = new Map<SimFormation, number>();
 
       for (const atk of attackers) {
@@ -403,7 +403,8 @@ export function simulateArmyBattle(
           if (dist > desiredDist) {
             const speed = atk.isBackline ? atk.unit.speed : atk.unit.chargeSpeed;
             const step = Math.min(dist - MELEE_RANGE, speed * dt);
-            atk.pos += dir * step;
+            const moveDir = target.pos >= atk.pos ? 1 : -1;
+            atk.pos += moveDir * step;
             moving = step > 0.05;
           }
         }
@@ -450,8 +451,8 @@ export function simulateArmyBattle(
       return dmgQueue;
     };
 
-    const dmgOnB = stepSide(aliveA, aliveB, 1);
-    const dmgOnA = stepSide(aliveB, aliveA, -1);
+    const dmgOnB = stepSide(aliveA, aliveB);
+    const dmgOnA = stepSide(aliveB, aliveA);
 
     for (const [target, dmg] of dmgOnB) {
       target.hp -= dmg;

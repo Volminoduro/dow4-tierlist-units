@@ -1,7 +1,7 @@
 import { COPY } from '../data/i18n';
 import type { Lang } from '../types/dow4';
 
-export type AppTab = 'tierlist' | 'units' | 'duellab' | 'method';
+export type AppTab = 'tierlist' | 'units' | 'duellab' | 'comps' | 'battle' | 'method';
 
 interface TopBarProps {
   activeTab: AppTab;
@@ -16,6 +16,8 @@ export function TopBar({ activeTab, onSelectTab, lang, onToggleLang }: TopBarPro
     { id: 'tierlist', label: c.navTierList },
     { id: 'units', label: c.navUnits },
     { id: 'duellab', label: c.navDuelLab },
+    { id: 'comps', label: c.navComps },
+    { id: 'battle', label: c.navBattle },
     { id: 'method', label: c.navMethod },
   ];
 

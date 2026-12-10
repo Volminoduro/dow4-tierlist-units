@@ -10,5 +10,5 @@ Périmètre : **tier list** (usage, coût, rentabilité), laboratoire de duels, 
 - [x] Préparer la structure des compositions d'armée (`src/types/dow4.ts` + `src/sim/armySim.ts` : validation, rôles, combat multi-unités, Elo).
 - [x] Explorer et corriger les équipements (`wargear`) par unité, et ajouter les modes `Base` / `Meilleur` / `Tous` dans la tier list + sélection interactive dans la fiche unité.
 - [x] Préparer le catalogue et l'application des technologies de faction (`src/data/dow4Techs.ts`, recherches à 0 ressource / temps seul, activables dans les réglages avancés).
-- [ ] Compléter l'arbre complet des technologies de faction (et les capacités actives non chiffrées) à partir des fichiers du jeu.
-- [ ] Ajouter l'onglet Compositions d'armée / Combat d'armées + script d'apprentissage du pool Elo des factions (cadre limite de pop en inter-factions).
+- [x] Ajouter l'onglet **Compositions** (optimiseur évolutionnaire en meilleure réponse itérée, classement Elo des 4 factions, tuiles portraits `×N`, grandes lignes, matrice 4×4) et l'onglet **Combat d'armées** (grilles d'icônes avec pastilles de tier, frise interactive seconde par seconde, rapport par unité).
+- [ ] Compléter l'arbre complet des technologies de faction et les capacités actives à cooldown (simulation d'activation périodique en duel et combat d'armées) à partir des fichiers du jeu.
