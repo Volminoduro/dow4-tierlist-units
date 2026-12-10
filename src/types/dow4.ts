@@ -105,6 +105,7 @@ export interface Dow4Unit {
 export interface SimSettings {
   mode: DuelMode;
   wargearMode: WargearDisplayMode; // 'base' | 'best' | 'all'
+  veterancyLevel: number;     // Niveau de vétérance / XP (0 à 10) : +10 % PV / niv. (toutes factions) + +5 % DPS / niv. (Space Marines)
   necronPopFallback: boolean; // En mode coût égal, bascule sur la population pour les duels Nécron vs autres factions
   useFactionTechs: boolean;   // Active les technologies d'amélioration de faction (recherches de bâtiment)
   disabledTechIds: string[];  // IDs de technologies désactivées individuellement

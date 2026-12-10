@@ -17,6 +17,7 @@ import type {
 export const DEFAULT_SETTINGS: SimSettings = {
   mode: 'pop',
   wargearMode: 'best',
+  veterancyLevel: 0,
   necronPopFallback: true,
   useFactionTechs: false,
   disabledTechIds: [],
@@ -89,6 +90,26 @@ export function computeAddedModels(u: Dow4Unit, wg: Dow4Unit['wargear'][number] 
   return Math.max(1, Math.round(wg.hpBonus / baseHpPerModel));
 }
 
+export interface VeterancyMods {
+  level: number;
+  hpMult: number;
+  dpsMult: number;
+}
+
+/**
+ * Calcule les bonus de vétérance / XP (niveaux 0 à 10) selon Dawn of War IV :
+ * - Universel : +10 % PV max par niveau (jusqu'à +100 % au niv. 10)
+ * - Space Marines : +5 % dégâts supplémentaires par niveau (jusqu'à +50 % au niv. 10)
+ */
+export function getVeterancyMods(u: Dow4Unit, level: number): VeterancyMods {
+  const lvl = Math.max(0, Math.min(10, Math.round(level || 0)));
+  return {
+    level: lvl,
+    hpMult: 1 + lvl * 0.1,
+    dpsMult: u.faction === 'space-marines' ? 1 + lvl * 0.05 : 1,
+  };
+}
+
 export interface EffectiveUnitProfile {
   models: number;
   hp: number;
@@ -104,12 +125,26 @@ export interface EffectiveUnitProfile {
   techMods: ResolvedTechMods;
 }
 
-export function getEffectiveUnitProfile(u: Dow4Unit, s: SimSettings, wargearIdx = -1): EffectiveUnitProfile {
+export function getEffectiveUnitProfile(
+  u: Dow4Unit,
+  s: SimSettings,
+  wargearIdx = -1,
+  vetOverride?: number
+): EffectiveUnitProfile {
   const wg = wargearIdx >= 0 && wargearIdx < u.wargear.length ? u.wargear[wargearIdx] : null;
   const tech = getUnitTechMods(u, s);
+  const vet = getVeterancyMods(u, vetOverride ?? s.veterancyLevel);
+  const combinedMods: ResolvedTechMods =
+    vet.dpsMult === 1
+      ? tech
+      : {
+          ...tech,
+          rangedDpsMult: tech.rangedDpsMult * vet.dpsMult,
+          meleeDpsMult: tech.meleeDpsMult * vet.dpsMult,
+        };
 
   const models = u.models + computeAddedModels(u, wg);
-  const hp = Math.round((u.hp + (wg ? wg.hpBonus : 0) + tech.hpBonus) * tech.hpMult);
+  const hp = Math.round((u.hp + (wg ? wg.hpBonus : 0) + tech.hpBonus) * tech.hpMult * vet.hpMult);
   const armour = Math.max(0, Math.min(10, u.armour + (wg ? wg.armBonus : 0) + tech.armBonus));
   const invSave = Math.max(0, Math.min(0.9, u.invSave + tech.invSaveBonus));
 
@@ -130,8 +165,8 @@ export function getEffectiveUnitProfile(u: Dow4Unit, s: SimSettings, wargearIdx 
     }
   }
 
-  rangedDps *= tech.rangedDpsMult;
-  meleeDps *= tech.meleeDpsMult;
+  rangedDps *= combinedMods.rangedDpsMult;
+  meleeDps *= combinedMods.meleeDpsMult;
 
   return {
     models,
@@ -145,7 +180,7 @@ export function getEffectiveUnitProfile(u: Dow4Unit, s: SimSettings, wargearIdx 
     pow: u.pow + (wg ? wg.pow : 0),
     dom: u.dom + (wg ? wg.dom : 0),
     regenHpSec: u.regenHpSec + tech.regenHpSecBonus,
-    techMods: tech,
+    techMods: combinedMods,
   };
 }
 
@@ -435,14 +470,16 @@ export function simulateDuel(
     strategyB?: 'auto' | 'hold' | 'charge' | 'kite';
     wargearA?: number;
     wargearB?: number;
+    vetLevelA?: number;
+    vetLevelB?: number;
     coverA?: boolean;
     coverB?: boolean;
   }
 ): DetailedDuelResult {
   const wgIdxA = options?.wargearA ?? -1;
   const wgIdxB = options?.wargearB ?? -1;
-  const effA = getEffectiveUnitProfile(a, s, wgIdxA);
-  const effB = getEffectiveUnitProfile(b, s, wgIdxB);
+  const effA = getEffectiveUnitProfile(a, s, wgIdxA, options?.vetLevelA);
+  const effB = getEffectiveUnitProfile(b, s, wgIdxB, options?.vetLevelB);
 
   const stratA =
     options?.strategyA && options.strategyA !== 'auto'

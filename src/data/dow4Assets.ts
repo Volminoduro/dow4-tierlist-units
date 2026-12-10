@@ -55,6 +55,56 @@ export const UI_SPRITES: Record<string, SpriteCoord> = {
     "r": 1,
     "ar": "40/23"
   },
+  "vet1": {
+    "c": 4,
+    "r": 1,
+    "ar": "1/1"
+  },
+  "vet2": {
+    "c": 6,
+    "r": 1,
+    "ar": "1/1"
+  },
+  "vet3": {
+    "c": 7,
+    "r": 1,
+    "ar": "1/1"
+  },
+  "vet4": {
+    "c": 8,
+    "r": 1,
+    "ar": "1/1"
+  },
+  "vet5": {
+    "c": 9,
+    "r": 1,
+    "ar": "1/1"
+  },
+  "vet6": {
+    "c": 10,
+    "r": 1,
+    "ar": "1/1"
+  },
+  "vet7": {
+    "c": 11,
+    "r": 1,
+    "ar": "1/1"
+  },
+  "vet8": {
+    "c": 12,
+    "r": 1,
+    "ar": "1/1"
+  },
+  "vet9": {
+    "c": 13,
+    "r": 1,
+    "ar": "1/1"
+  },
+  "vet10": {
+    "c": 5,
+    "r": 1,
+    "ar": "1/1"
+  },
   "u30": {
     "c": 14,
     "r": 1,
@@ -398,4 +448,9 @@ export const UNIT_TYPE_SPRITES: Record<string, { sprite: string; label: string }
 
 export function getUnitPortraitPath(slug: string): string {
   return `./src/assets/game/units/${slug}.webp`;
+}
+
+export function getVeterancySprite(level: number): string | null {
+  const lvl = Math.max(0, Math.min(10, Math.round(level || 0)));
+  return lvl > 0 ? `vet${lvl}` : null;
 }

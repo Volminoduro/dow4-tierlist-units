@@ -1,3 +1,4 @@
+import { getVeterancySprite } from '../data/dow4Assets';
 import { COPY } from '../data/i18n';
 import type { Lang, SimSettings } from '../types/dow4';
 import { GameSprite } from './RoleIcon';
@@ -101,6 +102,17 @@ export function TopBar({ activeTab, onSelectTab, lang, onToggleLang, settings }:
             <span className="text-[#E6DEC8] font-semibold">{modeBadge}</span>
             <span className="text-[#4B4944]">·</span>
             <span>WG: {wgBadge}</span>
+            {settings.veterancyLevel > 0 && (
+              <>
+                <span className="text-[#4B4944]">·</span>
+                <span className="inline-flex items-center gap-1 text-[#E6DEC8] font-semibold">
+                  {getVeterancySprite(settings.veterancyLevel) && (
+                    <GameSprite spriteId={getVeterancySprite(settings.veterancyLevel)!} className="w-3 h-3" />
+                  )}
+                  <span>XP {settings.veterancyLevel}</span>
+                </span>
+              </>
+            )}
             {settings.useFactionTechs && (
               <>
                 <span className="text-[#4B4944]">·</span>

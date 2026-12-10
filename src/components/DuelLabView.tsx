@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { ArrowLeftRight, Clock, Shield, Swords } from 'lucide-react';
+import { getVeterancySprite } from '../data/dow4Assets';
 import { FACTIONS, FACTION_ORDER, labelArmour } from '../data/dow4Metadata';
 import { formatWargearDeltas, getWargearColumns, getWargearInfo } from '../data/dow4WargearMeta';
 import { computeEffectiveCost, getEffectiveUnitProfile, hasSimulatableWargearStats, planDuel, simulateDuel } from '../sim/dow4Sim';
@@ -35,6 +36,8 @@ export function DuelLabView({
   const [unitBId, setUnitBId] = useState<string>(defaultB);
   const [wargearA, setWargearA] = useState<number>(initialWargearA ?? -1);
   const [wargearB, setWargearB] = useState<number>(initialWargearB ?? -1);
+  const [vetA, setVetA] = useState<number>(settings.veterancyLevel);
+  const [vetB, setVetB] = useState<number>(settings.veterancyLevel);
   const [scaleMode, setScaleMode] = useState<LabScaleMode>(settings.mode === 'pop' ? 'pop' : 'cost');
   const [stratA, setStratA] = useState<StratChoice>('auto');
   const [stratB, setStratB] = useState<StratChoice>('auto');
@@ -73,18 +76,22 @@ export function DuelLabView({
       strategyB: stratB,
       wargearA,
       wargearB,
+      vetLevelA: vetA,
+      vetLevelB: vetB,
       coverA: coverA && unitA.canCover,
       coverB: coverB && unitB.canCover,
     });
 
     return { res, costA, costB, plan };
-  }, [unitA, unitB, wargearA, wargearB, scaleMode, stratA, stratB, coverA, coverB, startDist, settings]);
+  }, [unitA, unitB, wargearA, wargearB, vetA, vetB, scaleMode, stratA, stratB, coverA, coverB, startDist, settings]);
 
   const swapUnits = () => {
     setUnitAId(unitBId);
     setUnitBId(unitAId);
     setWargearA(wargearB);
     setWargearB(wargearA);
+    setVetA(vetB);
+    setVetB(vetA);
     setCoverA(coverB);
     setCoverB(coverA);
   };
@@ -118,8 +125,8 @@ export function DuelLabView({
   const { res, costA, costB } = simResult;
   const fmA = FACTIONS[unitA.faction];
   const fmB = FACTIONS[unitB.faction];
-  const effA = getEffectiveUnitProfile(unitA, settings, wargearA);
-  const effB = getEffectiveUnitProfile(unitB, settings, wargearB);
+  const effA = getEffectiveUnitProfile(unitA, settings, wargearA, vetA);
+  const effB = getEffectiveUnitProfile(unitB, settings, wargearB, vetB);
 
   return (
     <div className="space-y-5">
@@ -271,25 +278,44 @@ export function DuelLabView({
             );
           })()}
 
-          <label className={`flex items-center gap-2 text-xs ${unitA.canCover ? 'text-stone-300 cursor-pointer' : 'text-stone-600'}`}>
-            <input
-              type="checkbox"
-              checked={coverA && unitA.canCover}
-              disabled={!unitA.canCover}
-              onChange={(e) => setCoverA(e.target.checked)}
-              className="accent-sky-400"
-            />
-            <Shield className="w-3.5 h-3.5" />
-            <span>
-              {unitA.canCover
-                ? lang === 'fr'
-                  ? 'En couvert (si immobile hors mêlée)'
-                  : 'In cover (stationary out of melee)'
-                : lang === 'fr'
-                  ? 'Ne prend pas de couvert'
-                  : 'Cannot take cover'}
-            </span>
-          </label>
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <label className={`flex items-center gap-2 ${unitA.canCover ? 'text-stone-300 cursor-pointer' : 'text-stone-600'}`}>
+              <input
+                type="checkbox"
+                checked={coverA && unitA.canCover}
+                disabled={!unitA.canCover}
+                onChange={(e) => setCoverA(e.target.checked)}
+                className="accent-sky-400"
+              />
+              <Shield className="w-3.5 h-3.5" />
+              <span>
+                {unitA.canCover
+                  ? lang === 'fr'
+                    ? 'En couvert (si immobile)'
+                    : 'In cover (stationary)'
+                  : lang === 'fr'
+                    ? 'Sans couvert'
+                    : 'No cover'}
+              </span>
+            </label>
+
+            <div className="flex items-center gap-1.5">
+              {getVeterancySprite(vetA) && (
+                <GameSprite spriteId={getVeterancySprite(vetA)!} className="w-3.5 h-3.5" />
+              )}
+              <span className="text-stone-400 font-mono-num">XP {vetA}</span>
+              <input
+                type="range"
+                min={0}
+                max={10}
+                step={1}
+                value={vetA}
+                onChange={(e) => setVetA(Number(e.target.value))}
+                aria-label="Vétérance camp A"
+                className="w-20 accent-sky-400"
+              />
+            </div>
+          </div>
         </div>
 
         {/* Swap Button */}
@@ -450,25 +476,44 @@ export function DuelLabView({
             );
           })()}
 
-          <label className={`flex items-center gap-2 text-xs ${unitB.canCover ? 'text-stone-300 cursor-pointer' : 'text-stone-600'}`}>
-            <input
-              type="checkbox"
-              checked={coverB && unitB.canCover}
-              disabled={!unitB.canCover}
-              onChange={(e) => setCoverB(e.target.checked)}
-              className="accent-red-400"
-            />
-            <Shield className="w-3.5 h-3.5" />
-            <span>
-              {unitB.canCover
-                ? lang === 'fr'
-                  ? 'En couvert (si immobile hors mêlée)'
-                  : 'In cover (stationary out of melee)'
-                : lang === 'fr'
-                  ? 'Ne prend pas de couvert'
-                  : 'Cannot take cover'}
-            </span>
-          </label>
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <label className={`flex items-center gap-2 ${unitB.canCover ? 'text-stone-300 cursor-pointer' : 'text-stone-600'}`}>
+              <input
+                type="checkbox"
+                checked={coverB && unitB.canCover}
+                disabled={!unitB.canCover}
+                onChange={(e) => setCoverB(e.target.checked)}
+                className="accent-red-400"
+              />
+              <Shield className="w-3.5 h-3.5" />
+              <span>
+                {unitB.canCover
+                  ? lang === 'fr'
+                    ? 'En couvert (si immobile)'
+                    : 'In cover (stationary)'
+                  : lang === 'fr'
+                    ? 'Sans couvert'
+                    : 'No cover'}
+              </span>
+            </label>
+
+            <div className="flex items-center gap-1.5">
+              {getVeterancySprite(vetB) && (
+                <GameSprite spriteId={getVeterancySprite(vetB)!} className="w-3.5 h-3.5" />
+              )}
+              <span className="text-stone-400 font-mono-num">XP {vetB}</span>
+              <input
+                type="range"
+                min={0}
+                max={10}
+                step={1}
+                value={vetB}
+                onChange={(e) => setVetB(Number(e.target.value))}
+                aria-label="Vétérance camp B"
+                className="w-20 accent-red-400"
+              />
+            </div>
+          </div>
         </div>
       </div>
 

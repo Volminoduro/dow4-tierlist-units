@@ -1,8 +1,10 @@
 import { ChevronDown, RotateCcw, SlidersHorizontal } from 'lucide-react';
+import { getVeterancySprite } from '../data/dow4Assets';
 import { FACTIONS } from '../data/dow4Metadata';
 import { FACTION_TECHS } from '../data/dow4Techs';
 import { COPY } from '../data/i18n';
 import type { FactionId, Lang, SimSettings, WargearDisplayMode } from '../types/dow4';
+import { GameSprite } from './RoleIcon';
 
 interface SidebarFiltersProps {
   lang: Lang;
@@ -102,6 +104,72 @@ export function SidebarFilters({
             : settings.wargearMode === 'best'
               ? c.wargearBestDesc
               : c.wargearAllDesc}
+        </p>
+      </section>
+
+      {/* Veterancy / XP Level (0 to 10) */}
+      <section className="dow-panel rounded-xs p-3">
+        <div className="flex items-center justify-between gap-2 mb-2 pb-1.5 border-b border-[#272624]">
+          <h2 className="font-display text-xs font-bold tracking-wider text-[#C5AC6B] uppercase">
+            {lang === 'fr' ? 'Vétérance (XP)' : 'Veterancy (XP)'}
+          </h2>
+          <span className="inline-flex items-center gap-1 font-mono-num text-[11px] font-bold text-[#ECE7DC]">
+            {getVeterancySprite(settings.veterancyLevel) && (
+              <GameSprite spriteId={getVeterancySprite(settings.veterancyLevel)!} className="w-3.5 h-3.5" />
+            )}
+            <span>
+              {lang === 'fr' ? `Niv. ${settings.veterancyLevel}` : `Lv. ${settings.veterancyLevel}`}
+            </span>
+          </span>
+        </div>
+
+        <div className="dow-subpanel grid grid-cols-4 gap-1 p-0.5 rounded-xs mb-2">
+          {([0, 3, 6, 10] as const).map((lvl) => (
+            <button
+              key={lvl}
+              type="button"
+              onClick={() => onUpdateSettings({ veterancyLevel: lvl })}
+              className={`inline-flex items-center justify-center gap-1 py-1 text-[11px] font-mono-num font-semibold rounded-xs transition-colors cursor-pointer ${
+                settings.veterancyLevel === lvl
+                  ? 'dow-pill-active'
+                  : 'border border-transparent text-[#9D9990] hover:text-[#ECE7DC]'
+              }`}
+            >
+              {getVeterancySprite(lvl) && (
+                <GameSprite spriteId={getVeterancySprite(lvl)!} className="w-3 h-3" />
+              )}
+              <span>{lvl}</span>
+            </button>
+          ))}
+        </div>
+
+        <input
+          type="range"
+          min={0}
+          max={10}
+          step={1}
+          value={settings.veterancyLevel}
+          onChange={(e) => onUpdateSettings({ veterancyLevel: Number(e.target.value) })}
+          aria-label={lang === 'fr' ? 'Niveau de vétérance' : 'Veterancy level'}
+          className="w-full accent-[#C5AC6B]"
+        />
+
+        <p className="mt-1 text-[10.5px] leading-snug text-[#949088]">
+          {settings.veterancyLevel === 0 ? (
+            lang === 'fr'
+              ? 'Escouades fraîches (0 bonus). Jusqu’à +100 % PV (tous) & +50 % DPS (SM) au niv. 10.'
+              : 'Fresh squads (no bonus). Up to +100% HP (all) & +50% DPS (SM) at lv. 10.'
+          ) : (
+            <>
+              <span className="font-mono-num text-[#6CC7E3] font-semibold">
+                +{settings.veterancyLevel * 10}% {lang === 'fr' ? 'PV' : 'HP'}
+              </span>
+              <span className="mx-1 text-[#524E46]">·</span>
+              <span className="font-mono-num text-[#C5AC6B] font-semibold">
+                +{settings.veterancyLevel * 5}% DPS (SM)
+              </span>
+            </>
+          )}
         </p>
       </section>
 
