@@ -38,6 +38,38 @@ function marginColor(margin: number): string {
   return `hsla(${hue}, 65%, 42%, ${alpha})`;
 }
 
+const COMPS_PREF_KEY = 'dow4_comps_prefs_v1';
+
+interface CompsPrefs {
+  frame: ArmyFrame;
+  budget: number;
+  includeCommander: boolean;
+  useBestWargear: boolean;
+}
+
+function loadCompsPrefs(defaultWargear: boolean): CompsPrefs {
+  try {
+    const raw = localStorage.getItem(COMPS_PREF_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      return {
+        frame: parsed.frame === 'budget' ? 'budget' : DEFAULT_ARMY_FRAME,
+        budget: typeof parsed.budget === 'number' ? parsed.budget : 4000,
+        includeCommander: typeof parsed.includeCommander === 'boolean' ? parsed.includeCommander : true,
+        useBestWargear: typeof parsed.useBestWargear === 'boolean' ? parsed.useBestWargear : defaultWargear,
+      };
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return {
+    frame: DEFAULT_ARMY_FRAME,
+    budget: 4000,
+    includeCommander: true,
+    useBestWargear: defaultWargear,
+  };
+}
+
 export function CompositionsView({
   lang,
   units,
@@ -47,13 +79,25 @@ export function CompositionsView({
   onSelectVariant,
   onLaunchArmyBattle,
 }: CompositionsViewProps) {
-  const [frame, setFrame] = useState<ArmyFrame>(DEFAULT_ARMY_FRAME);
-  const [budget, setBudget] = useState<number>(4000);
-  const [includeCommander, setIncludeCommander] = useState<boolean>(true);
-  const [useBestWargear, setUseBestWargear] = useState<boolean>(settings.wargearMode !== 'base');
+  const initPrefs = useMemo(() => loadCompsPrefs(settings.wargearMode !== 'base'), []);
+  const [frame, setFrame] = useState<ArmyFrame>(initPrefs.frame);
+  const [budget, setBudget] = useState<number>(initPrefs.budget);
+  const [includeCommander, setIncludeCommander] = useState<boolean>(initPrefs.includeCommander);
+  const [useBestWargear, setUseBestWargear] = useState<boolean>(initPrefs.useBestWargear);
   const [factionFilters, setFactionFilters] = useState<Set<FactionId>>(new Set());
   const [unitQuery, setUnitQuery] = useState<string>('');
   const [snapshot, setSnapshot] = useState<CompMetaSnapshot | null>(null);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        COMPS_PREF_KEY,
+        JSON.stringify({ frame, budget, includeCommander, useBestWargear })
+      );
+    } catch {
+      // ignore storage errors
+    }
+  }, [frame, budget, includeCommander, useBestWargear]);
 
   const unitById = useMemo(() => Object.fromEntries(units.map((u) => [u.id, u])), [units]);
 
@@ -447,6 +491,19 @@ export function CompositionsView({
                         </span>
                       );
                     })}
+                    {comp.weakestVs && (
+                      <button
+                        type="button"
+                        onClick={() => openCompInBattle(comp, comp.weakestVs!.faction)}
+                        title={lang === 'fr' ? 'Cliquer pour tester ce matchup difficile en Combat' : 'Click to test this tough matchup in Army Battle'}
+                        className="rounded-xs border border-red-500/30 bg-red-950/35 px-1.5 py-0.5 text-red-300 hover:border-red-400/70 cursor-pointer"
+                      >
+                        {lang === 'fr' ? 'Point faible' : 'Weak vs'}:{' '}
+                        {FACTIONS[comp.weakestVs.faction].shortName} (
+                        {comp.weakestVs.margin >= 0 ? '+' : ''}
+                        {Math.round(comp.weakestVs.margin * 100)}%)
+                      </button>
+                    )}
                   </div>
 
                   {/* Tuiles portraits ×N */}

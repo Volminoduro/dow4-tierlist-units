@@ -13,10 +13,17 @@ import { DEFAULT_SETTINGS, computeAllDuels, isCommander } from './sim/dow4Sim';
 import type { ArmyComposition, ArmourType, FactionId, Lang, SimSettings, UsageKey } from './types/dow4';
 
 const STORAGE_KEY = 'dow4_tierlist_prefs_v3';
+const VALID_TABS: AppTab[] = ['tierlist', 'units', 'duellab', 'comps', 'battle', 'method'];
+
+function readTabFromHash(): AppTab {
+  if (typeof window === 'undefined') return 'tierlist';
+  const h = window.location.hash.replace(/^#/, '') as AppTab;
+  return VALID_TABS.includes(h) ? h : 'tierlist';
+}
 
 export default function App() {
   const [lang, setLang] = useState<Lang>('fr');
-  const [activeTab, setActiveTab] = useState<AppTab>('tierlist');
+  const [activeTab, setActiveTab] = useState<AppTab>(() => readTabFromHash());
   const [selectedFaction, setSelectedFaction] = useState<FactionId | 'all'>('all');
   const [selectedArmours, setSelectedArmours] = useState<Set<ArmourType>>(new Set());
   const [includeCommanders, setIncludeCommanders] = useState<boolean>(false);
@@ -61,6 +68,22 @@ export default function App() {
       // ignore storage errors
     }
   }, [settings]);
+
+  // Synchronisation de l'onglet actif dans le hash d'URL (#tierlist, #comps, #battle…)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const expected = `#${activeTab}`;
+    if (window.location.hash !== expected) {
+      window.history.replaceState(null, '', expected);
+    }
+  }, [activeTab]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onHash = () => setActiveTab(readTabFromHash());
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
 
   // Simulation des duels DoW4 (unités de base + variantes wargear selon settings.wargearMode)
   const duelData = useMemo(() => computeAllDuels(DOW4_UNITS, settings), [settings]);
@@ -108,6 +131,58 @@ export default function App() {
     searchQuery,
     summaries,
   ]);
+
+  // Raccourcis clavier globaux : Échap ferme la fiche, ← / → navigue entre les unités, / focalise la recherche
+  const navOrderIds = useMemo(
+    () =>
+      filteredVariants
+        .slice()
+        .sort((a, b) => (summaries[b.variantId]?.winRate || 0) - (summaries[a.variantId]?.winRate || 0))
+        .map((v) => v.variantId),
+    [filteredVariants, summaries]
+  );
+
+  const stepSelectedVariant = (delta: -1 | 1) => {
+    if (!selectedVariantId || navOrderIds.length < 2) return;
+    const idx = navOrderIds.indexOf(selectedVariantId);
+    if (idx < 0) return;
+    const nextIdx = (idx + delta + navOrderIds.length) % navOrderIds.length;
+    setSelectedVariantId(navOrderIds[nextIdx]);
+  };
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const inInput =
+        target &&
+        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT');
+
+      if (e.key === 'Escape' && selectedVariantId) {
+        setSelectedVariantId(null);
+        return;
+      }
+      if (inInput) return;
+
+      if (e.key === '/') {
+        const searchEl = document.querySelector<HTMLInputElement>('main input[type="text"]');
+        if (searchEl) {
+          e.preventDefault();
+          searchEl.focus();
+          searchEl.select();
+        }
+        return;
+      }
+      if (selectedVariantId && e.key === 'ArrowLeft') {
+        e.preventDefault();
+        stepSelectedVariant(-1);
+      } else if (selectedVariantId && e.key === 'ArrowRight') {
+        e.preventDefault();
+        stepSelectedVariant(1);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [selectedVariantId, navOrderIds]);
 
   const toggleArmour = (a: ArmourType) => {
     setSelectedArmours((prev) => {
@@ -278,6 +353,8 @@ export default function App() {
         onTogglePin={handleTogglePin}
         onClose={() => setSelectedVariantId(null)}
         onSelectVariant={setSelectedVariantId}
+        onNavigatePrev={navOrderIds.length > 1 ? () => stepSelectedVariant(-1) : undefined}
+        onNavigateNext={navOrderIds.length > 1 ? () => stepSelectedVariant(1) : undefined}
         onTestInDuelLab={handleTestInDuelLab}
       />
 

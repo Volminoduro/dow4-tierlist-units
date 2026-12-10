@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { ArrowRightLeft, Clock, Pin, Swords, X } from 'lucide-react';
+import { ArrowRightLeft, ChevronLeft, ChevronRight, Clock, Pin, Swords, X } from 'lucide-react';
 import {
   ARMOUR_TYPES,
   FACTIONS,
@@ -38,6 +38,8 @@ interface UnitDetailDrawerProps {
   onTogglePin: (variantId: string) => void;
   onClose: () => void;
   onSelectVariant: (variantId: string) => void;
+  onNavigatePrev?: () => void;
+  onNavigateNext?: () => void;
   onTestInDuelLab: (unitAId: string, wargearA?: number, unitBId?: string, wargearB?: number) => void;
 }
 
@@ -66,6 +68,8 @@ export function UnitDetailDrawer({
   onTogglePin,
   onClose,
   onSelectVariant,
+  onNavigatePrev,
+  onNavigateNext,
   onTestInDuelLab,
 }: UnitDetailDrawerProps) {
   const c = COPY[lang];
@@ -185,12 +189,32 @@ export function UnitDetailDrawer({
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-1 shrink-0">
+            {onNavigatePrev && (
+              <button
+                type="button"
+                onClick={onNavigatePrev}
+                title={lang === 'fr' ? 'Unité précédente (←)' : 'Previous unit (←)'}
+                className="p-1.5 rounded-sm border border-[#2E3440] bg-[#171C27] text-stone-300 hover:border-[#C99B3B]/50 hover:text-[#F0CA73] transition-colors cursor-pointer"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+            )}
+            {onNavigateNext && (
+              <button
+                type="button"
+                onClick={onNavigateNext}
+                title={lang === 'fr' ? 'Unité suivante (→)' : 'Next unit (→)'}
+                className="p-1.5 rounded-sm border border-[#2E3440] bg-[#171C27] text-stone-300 hover:border-[#C99B3B]/50 hover:text-[#F0CA73] transition-colors cursor-pointer"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            )}
             <button
               type="button"
               onClick={() => onTogglePin(activeVariantId)}
               title={isPinned ? c.unpinUnit : c.pinUnit}
-              className={`p-2 rounded-sm border text-xs transition-colors cursor-pointer ${
+              className={`p-1.5 rounded-sm border text-xs transition-colors cursor-pointer ${
                 isPinned
                   ? 'border-[#C99B3B] bg-[#C99B3B]/20 text-[#F0CA73]'
                   : 'border-[#2E3440] bg-[#171C27] text-stone-300 hover:border-[#C99B3B]/50 hover:text-[#F0CA73]'
@@ -201,8 +225,8 @@ export function UnitDetailDrawer({
             <button
               type="button"
               onClick={onClose}
-              title={lang === 'fr' ? 'Fermer' : 'Close'}
-              className="p-2 rounded-sm border border-[#2E3440] bg-[#171C27] text-stone-300 hover:border-stone-500 hover:text-white transition-colors cursor-pointer"
+              title={lang === 'fr' ? 'Fermer (Échap)' : 'Close (Esc)'}
+              className="p-1.5 rounded-sm border border-[#2E3440] bg-[#171C27] text-stone-300 hover:border-stone-500 hover:text-white transition-colors cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>

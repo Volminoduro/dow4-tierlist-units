@@ -385,6 +385,8 @@ export function simulateArmyBattle(
         hpPctB: Math.round((hpSumB / initialHpB) * 1000) / 10,
         aliveSquadsA: aliveA.reduce((s, f) => s + f.count, 0),
         aliveSquadsB: aliveB.reduce((s, f) => s + f.count, 0),
+        slotHpPctA: teamA.map((f) => Math.round((Math.max(0, f.hp) / f.baseHp) * 1000) / 10),
+        slotHpPctB: teamB.map((f) => Math.round((Math.max(0, f.hp) / f.baseHp) * 1000) / 10),
       });
     }
 

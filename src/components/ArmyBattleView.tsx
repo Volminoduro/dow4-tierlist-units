@@ -1,6 +1,6 @@
-import { type Dispatch, type SetStateAction, useMemo, useState } from 'react';
-import { ArrowLeftRight, Minus, Plus, Swords, Trash2 } from 'lucide-react';
-import { FACTIONS, FACTION_ORDER, TIER_STYLE } from '../data/dow4Metadata';
+import { type Dispatch, type SetStateAction, useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowLeftRight, Minus, Play, Plus, Search, Swords, Trash2 } from 'lucide-react';
+import { ARMOUR_TYPES, FACTIONS, FACTION_ORDER, TIER_STYLE, labelArmour } from '../data/dow4Metadata';
 import {
   DEFAULT_ARMY_CONSTRAINTS,
   indexUnitsById,
@@ -17,6 +17,8 @@ import {
   parseVariantId,
 } from '../sim/dow4Sim';
 import type {
+  ArmourType,
+  ArmyBattleResult,
   ArmyComposition,
   ArmySlot,
   Dow4Unit,
@@ -43,7 +45,7 @@ function buildDefaultComp(
   bestVariantByUnit: Record<string, string>,
   popCap: number
 ): ArmyComposition {
-  const pool = units.filter((u) => u.faction === faction && !isCommander(u));
+  const pool = units.filter((u) => u.faction === faction && !isCommander(u) && !isUniqueLimitedUnit(u));
   const cmd = units.find((u) => u.faction === faction && isCommander(u));
   const slots: ArmySlot[] = [];
   let pop = 0;
@@ -54,7 +56,6 @@ function buildDefaultComp(
     pop += cmd.pop;
   }
 
-  // Remplit rapidement avec 3-4 unités emblématiques variées de la faction
   const picked = pool.slice(0, 4);
   let idx = 0;
   while (picked.length > 0 && idx < 30) {
@@ -88,7 +89,17 @@ export function ArmyBattleView({
     () => initialCompB || buildDefaultComp('orks', units, bestVariantByUnit, settings.popCap)
   );
   const [startDist, setStartDist] = useState<number>(settings.startDistance);
-  const [hoverIdx, setHoverIdx] = useState<number | null>(null);
+  const [autoSim, setAutoSim] = useState<boolean>(true);
+  const [manualBattle, setManualBattle] = useState<ArmyBattleResult | null>(null);
+  const [scrubIdx, setScrubIdx] = useState<number | null>(null);
+  const [verdictInView, setVerdictInView] = useState<boolean>(true);
+
+  const [queryA, setQueryA] = useState<string>('');
+  const [armourA, setArmourA] = useState<ArmourType | 'all'>('all');
+  const [queryB, setQueryB] = useState<string>('');
+  const [armourB, setArmourB] = useState<ArmourType | 'all'>('all');
+
+  const resultRef = useRef<HTMLDivElement | null>(null);
 
   const constraints = useMemo(
     () => ({
@@ -107,13 +118,49 @@ export function ArmyBattleView({
     [compB, unitById, settings, constraints]
   );
 
-  const battle = useMemo(() => {
-    if (compA.slots.length === 0 || compB.slots.length === 0) return null;
+  const autoBattle = useMemo(() => {
+    if (!autoSim || compA.slots.length === 0 || compB.slots.length === 0) return null;
     return simulateArmyBattle(compA, compB, unitById, settings, {
       recordTrace: true,
       startDistance: startDist,
     });
-  }, [compA, compB, unitById, settings, startDist]);
+  }, [autoSim, compA, compB, unitById, settings, startDist]);
+
+  const battle = autoSim ? autoBattle : manualBattle;
+
+  // Observe si le récapitulatif est à l'écran pour éviter tout doublon dans la barre ancrée (façon TWW3)
+  useEffect(() => {
+    const el = resultRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') {
+      setVerdictInView(true);
+      return;
+    }
+    const obs = new IntersectionObserver(
+      ([entry]) => setVerdictInView(entry.isIntersecting),
+      { threshold: 0.1 }
+    );
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, [battle]);
+
+  // Réinitialise le curseur temporel quand la bataille change
+  useEffect(() => {
+    setScrubIdx(null);
+  }, [battle]);
+
+  const runAndScroll = () => {
+    if (compA.slots.length === 0 || compB.slots.length === 0) return;
+    if (!autoSim) {
+      const res = simulateArmyBattle(compA, compB, unitById, settings, {
+        recordTrace: true,
+        startDistance: startDist,
+      });
+      setManualBattle(res);
+    }
+    requestAnimationFrame(() => {
+      resultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  };
 
   const adjustSlot = (
     setter: Dispatch<SetStateAction<ArmyComposition>>,
@@ -180,7 +227,6 @@ export function ArmyBattleView({
     setCompB(compA);
   };
 
-  // Coordonnées de la frise SVG (coût survivant seconde par seconde)
   const chart = useMemo(() => {
     if (!battle || battle.trace.length < 2) return null;
     const tr = battle.trace;
@@ -206,12 +252,9 @@ export function ArmyBattleView({
     return { tr, maxT, W, H, padX, padY, pathA, pathB };
   }, [battle]);
 
-  const activeTracePoint =
-    chart && hoverIdx !== null && chart.tr[hoverIdx]
-      ? chart.tr[hoverIdx]
-      : chart
-        ? chart.tr[chart.tr.length - 1]
-        : null;
+  const activePointIdx = chart ? (scrubIdx !== null ? Math.min(scrubIdx, chart.tr.length - 1) : chart.tr.length - 1) : 0;
+  const activeTracePoint = chart ? chart.tr[activePointIdx] : null;
+  const isScrubbing = scrubIdx !== null && chart !== null && scrubIdx < chart.tr.length - 1;
 
   const renderArmyBuilder = (
     label: string,
@@ -219,9 +262,19 @@ export function ArmyBattleView({
     borderAccent: string,
     comp: ArmyComposition,
     val: ReturnType<typeof validateArmy>,
-    setter: React.Dispatch<React.SetStateAction<ArmyComposition>>
+    setter: Dispatch<SetStateAction<ArmyComposition>>,
+    query: string,
+    setQuery: (q: string) => void,
+    armourFilter: ArmourType | 'all',
+    setArmourFilter: (a: ArmourType | 'all') => void
   ) => {
-    const factionUnits = units.filter((u) => u.faction === comp.faction);
+    const q = query.trim().toLowerCase();
+    const factionUnits = units.filter((u) => {
+      if (u.faction !== comp.faction) return false;
+      if (armourFilter !== 'all' && u.armourType !== armourFilter) return false;
+      if (q && !u.name.toLowerCase().includes(q) && !u.role.toLowerCase().includes(q)) return false;
+      return true;
+    });
     const countByUnit = new Map<string, number>();
     for (const s of comp.slots) {
       countByUnit.set(s.unitId, (countByUnit.get(s.unitId) || 0) + s.count);
@@ -229,7 +282,6 @@ export function ArmyBattleView({
 
     return (
       <div className="dow-panel rounded-md p-4 space-y-3">
-        {/* En-tête du camp */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#252A36] pb-2.5">
           <div className="flex items-center gap-2">
             <img
@@ -268,7 +320,11 @@ export function ArmyBattleView({
 
         {/* Compteurs Pop / Coût / Commandant */}
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-sm border border-[#242A36] bg-[#0B0E14] px-3 py-1.5 font-mono-num text-[11px]">
-          <span className={`inline-flex items-center gap-1 ${val.totalPop > constraints.popCap ? 'text-red-400 font-bold' : 'text-stone-200'}`}>
+          <span
+            className={`inline-flex items-center gap-1 ${
+              val.totalPop > constraints.popCap ? 'text-red-400 font-bold' : 'text-stone-200'
+            }`}
+          >
             <GameSprite spriteId="u15" className="w-3.5 h-3.5" />
             {val.totalPop} / {constraints.popCap} pop
           </span>
@@ -280,7 +336,7 @@ export function ArmyBattleView({
           </span>
         </div>
 
-        {/* Liste des emplacements de l'armée */}
+        {/* Emplacements actifs */}
         <div className="space-y-1.5 min-h-[58px]">
           {comp.slots.length === 0 ? (
             <p className="py-3 text-center text-xs text-stone-500">
@@ -335,9 +391,7 @@ export function ArmyBattleView({
                     >
                       <Minus className="w-3 h-3" />
                     </button>
-                    <span className="w-6 text-center font-mono-num font-bold text-[#F0CA73]">
-                      ×{slot.count}
-                    </span>
+                    <span className="w-6 text-center font-mono-num font-bold text-[#F0CA73]">×{slot.count}</span>
                     <button
                       type="button"
                       onClick={() => adjustSlot(setter, u.id, 1, wgIdx)}
@@ -353,11 +407,46 @@ export function ArmyBattleView({
           )}
         </div>
 
-        {/* Grille d'icônes des unités de la faction (façon battle.js TWW3 avec pastilles de tier S->F) */}
-        <div className="border-t border-[#252A36] pt-2.5">
-          <div className="mb-1.5 flex items-center justify-between text-[10px] text-stone-400">
-            <span>{lang === 'fr' ? 'Grille d’unités (clic = +1 · clic droit / Maj+clic = −1)' : 'Unit grid (click = +1 · right-click / Shift+click = −1)'}</span>
+        {/* Filtres & Grille d'icônes des unités (façon battle.js TWW3) */}
+        <div className="border-t border-[#252A36] pt-2.5 space-y-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <div className="relative flex-1 min-w-[120px]">
+              <Search className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 w-3 h-3 text-stone-500" />
+              <input
+                type="text"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder={lang === 'fr' ? 'Filtrer…' : 'Filter…'}
+                className="w-full rounded-xs border border-[#2A303D] bg-[#090B0F] pl-6 pr-2 py-1 text-[11px] text-stone-100 placeholder:text-stone-500 focus:border-[#C99B3B]/70 focus:outline-none"
+              />
+            </div>
+            <div className="flex flex-wrap gap-1">
+              <button
+                type="button"
+                onClick={() => setArmourFilter('all')}
+                className={`px-1.5 py-0.5 rounded-xs text-[10px] cursor-pointer ${
+                  armourFilter === 'all' ? 'bg-stone-200 text-[#090B0E] font-semibold' : 'bg-[#141822] text-stone-400'
+                }`}
+              >
+                {lang === 'fr' ? 'Toutes' : 'All'}
+              </button>
+              {ARMOUR_TYPES.map((at) => (
+                <button
+                  key={at}
+                  type="button"
+                  onClick={() => setArmourFilter(at)}
+                  className={`px-1.5 py-0.5 rounded-xs text-[10px] cursor-pointer ${
+                    armourFilter === at
+                      ? 'bg-[#C99B3B] text-[#090B0E] font-semibold'
+                      : 'bg-[#141822] text-stone-400 hover:text-stone-200'
+                  }`}
+                >
+                  {labelArmour(at, lang, true)}
+                </button>
+              ))}
+            </div>
           </div>
+
           <div className="grid grid-cols-4 sm:grid-cols-5 gap-1.5 max-h-[260px] overflow-y-auto pr-1">
             {factionUnits.map((u) => {
               const bestVid = settings.wargearMode === 'base' ? u.id : bestVariantByUnit[u.id] || u.id;
@@ -373,8 +462,14 @@ export function ArmyBattleView({
                     e.preventDefault();
                     adjustSlot(setter, u.id, -1);
                   }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Delete' || e.key === 'Backspace') {
+                      e.preventDefault();
+                      adjustSlot(setter, u.id, -1);
+                    }
+                  }}
                   title={`${u.name} · ${u.pop === 0 ? 'Cmd' : `${u.pop} pop`} · Tier ${sum?.tier || '?'}`}
-                  className={`relative rounded-xs border p-1 text-left transition-all cursor-pointer ${
+                  className={`group relative rounded-xs border p-1 text-left transition-all cursor-pointer ${
                     cnt > 0
                       ? 'border-[#C99B3B] bg-[#1C1A12]'
                       : 'border-[#272D38] bg-[#0C0F16] hover:border-[#6B562E]'
@@ -382,19 +477,20 @@ export function ArmyBattleView({
                 >
                   <div className="relative">
                     <UnitPortrait unit={u} className="w-full h-12 rounded-xs" />
-                    {/* Pastille de tier S->F en haut à droite */}
                     <span
-                      className={`absolute top-0.5 right-0.5 rounded-xs border border-black/60 bg-[#090B0E]/90 px-1 font-display text-[10px] font-extrabold leading-tight ${ts.text}`}
+                      className={`absolute top-0.5 right-0.5 rounded-xs border border-black/70 bg-[#090B0E]/92 px-1 font-display text-[10px] font-extrabold leading-tight ${ts.text}`}
                     >
                       {sum?.tier}
                     </span>
                     {cnt > 0 && (
-                      <span className="absolute bottom-0.5 right-0.5 rounded-xs bg-[#090B0E]/95 border border-[#C99B3B]/70 px-1 font-mono-num text-[10px] font-bold text-[#F0CA73]">
+                      <span className="absolute bottom-0.5 right-0.5 rounded-xs bg-[#090B0E]/95 border border-[#C99B3B]/80 px-1 font-mono-num text-[10px] font-bold text-[#F0CA73]">
                         ×{cnt}
                       </span>
                     )}
                   </div>
-                  <div className="mt-1 text-[9px] font-medium text-stone-200 truncate">{u.name}</div>
+                  <div className="mt-1 text-[9px] font-medium text-stone-200 truncate group-hover:whitespace-normal group-hover:leading-tight">
+                    {u.name}
+                  </div>
                   <div className="font-mono-num text-[9px] text-stone-500">
                     {u.pop === 0 ? 'Cmd' : `${u.pop}p`}
                   </div>
@@ -408,29 +504,42 @@ export function ArmyBattleView({
   };
 
   return (
-    <div className="space-y-5">
-      {/* Constructeurs des 2 armées */}
-      <div className="grid grid-cols-1 lg:grid-cols-[1fr_auto_1fr] gap-4 items-start">
-        {renderArmyBuilder(
-          lang === 'fr' ? 'Armée A' : 'Army A',
-          'text-sky-400',
-          'border-sky-500/35',
-          compA,
-          valA,
-          setCompA
-        )}
+    <div className="space-y-4">
+      {/* Barre d'action ancrée en haut (façon battle.js TWW3 : ▶ Simuler, Auto, distance, verdict sans doublon) */}
+      <div className="sticky top-[57px] z-20 dow-panel rounded-md px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 shadow-lg">
+        <div className="flex flex-wrap items-center gap-3 text-xs">
+          <button
+            type="button"
+            onClick={runAndScroll}
+            disabled={compA.slots.length === 0 || compB.slots.length === 0}
+            className="dow-chamfer-sm inline-flex items-center gap-1.5 bg-gradient-to-b from-[#DFB763] to-[#A67E32] px-3.5 py-1.5 text-xs font-bold text-[#090B0E] hover:brightness-110 disabled:opacity-40 transition-all cursor-pointer"
+          >
+            <Play className="w-3.5 h-3.5 fill-current" />
+            <span>{lang === 'fr' ? 'Simuler' : 'Simulate'}</span>
+          </button>
 
-        <div className="flex flex-col items-center justify-center gap-3 py-2">
+          <label className="inline-flex items-center gap-1.5 text-stone-300 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={autoSim}
+              onChange={(e) => setAutoSim(e.target.checked)}
+              className="accent-[#D4A853]"
+            />
+            <span>Auto</span>
+          </label>
+
           <button
             type="button"
             onClick={swapSides}
             title={lang === 'fr' ? 'Inverser les armées' : 'Swap armies'}
-            className="dow-chamfer-sm p-2.5 border border-[#4D3F27] bg-[#151821] text-stone-300 hover:border-[#C99B3B] hover:text-[#F0CA73] transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1 rounded-sm border border-[#3B311E] bg-[#141822] px-2.5 py-1 text-stone-300 hover:border-[#C99B3B] hover:text-[#F0CA73] cursor-pointer"
           >
-            <ArrowLeftRight className="w-4 h-4" />
+            <ArrowLeftRight className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">{lang === 'fr' ? 'Inverser' : 'Swap'}</span>
           </button>
-          <div className="text-center text-[11px] text-stone-400">
-            <div>{lang === 'fr' ? 'Dist.' : 'Dist.'}</div>
+
+          <div className="flex items-center gap-2 text-stone-400">
+            <span>{lang === 'fr' ? 'Dist.' : 'Dist.'}</span>
             <input
               type="range"
               min={20}
@@ -438,11 +547,57 @@ export function ArmyBattleView({
               step={5}
               value={startDist}
               onChange={(e) => setStartDist(Number(e.target.value))}
-              className="w-20 accent-[#D4A853]"
+              className="w-24 accent-[#D4A853]"
             />
-            <div className="font-mono-num text-[#F0CA73]">{startDist}</div>
+            <span className="font-mono-num text-[#F0CA73] w-7">{startDist}</span>
           </div>
         </div>
+
+        {/* Verdict compact affiché uniquement lorsque le récapitulatif est hors écran (zéro doublon) */}
+        {battle && !verdictInView && (
+          <button
+            type="button"
+            onClick={() => resultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+            className="inline-flex items-center gap-2 rounded-sm border border-[#4D3F27] bg-[#18140C] px-3 py-1 text-xs font-mono-num hover:border-[#C99B3B] cursor-pointer"
+          >
+            <span
+              className={`font-bold ${
+                battle.winner === 'A'
+                  ? 'text-sky-400'
+                  : battle.winner === 'B'
+                    ? 'text-red-400'
+                    : 'text-stone-300'
+              }`}
+            >
+              {battle.winner === 'A'
+                ? `${FACTIONS[compA.faction].shortName} A`
+                : battle.winner === 'B'
+                  ? `${FACTIONS[compB.faction].shortName} B`
+                  : '='}
+            </span>
+            <span className="text-[#F0CA73] font-bold">
+              {battle.margin > 0 ? '+' : ''}
+              {Math.round(battle.margin * 100)}%
+            </span>
+            <span className="text-stone-400">{battle.duration}s</span>
+          </button>
+        )}
+      </div>
+
+      {/* Constructeurs des 2 armées */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+        {renderArmyBuilder(
+          lang === 'fr' ? 'Armée A' : 'Army A',
+          'text-sky-400',
+          'border-sky-500/35',
+          compA,
+          valA,
+          setCompA,
+          queryA,
+          setQueryA,
+          armourA,
+          setArmourA
+        )}
 
         {renderArmyBuilder(
           lang === 'fr' ? 'Armée B' : 'Army B',
@@ -450,13 +605,17 @@ export function ArmyBattleView({
           'border-red-500/35',
           compB,
           valB,
-          setCompB
+          setCompB,
+          queryB,
+          setQueryB,
+          armourB,
+          setArmourB
         )}
       </div>
 
       {/* Résultat, Frise interactive & Décomposition par unité */}
       {battle && (
-        <div className="dow-panel rounded-md p-5 space-y-5">
+        <div ref={resultRef} className="dow-panel rounded-md p-5 space-y-5 scroll-mt-32">
           <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#252A36] pb-4">
             <div className="flex items-center gap-3">
               <Swords className="w-6 h-6 text-[#E6C070] shrink-0" />
@@ -495,14 +654,14 @@ export function ArmyBattleView({
             </div>
           </div>
 
-          {/* Frise interactive seconde par seconde (façon battle.js TWW3) */}
+          {/* Frise interactive seconde par seconde + curseur tactile/clavier */}
           {chart && (
             <div className="space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-stone-400">
                 <span>
                   {lang === 'fr'
-                    ? 'Frise de la bataille (% valeur survivante seconde par seconde)'
-                    : 'Battle timeline (% surviving army value over time)'}
+                    ? 'Frise de la bataille (survolez ou glissez le curseur pour lire l’état de chaque unité)'
+                    : 'Battle timeline (hover or scrub slider to inspect every unit at any second)'}
                 </span>
                 {activeTracePoint && (
                   <span className="font-mono-num text-stone-200">
@@ -525,10 +684,8 @@ export function ArmyBattleView({
                 onMouseMove={(e) => {
                   const rect = e.currentTarget.getBoundingClientRect();
                   const relX = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-                  const idx = Math.round(relX * (chart.tr.length - 1));
-                  setHoverIdx(idx);
+                  setScrubIdx(Math.round(relX * (chart.tr.length - 1)));
                 }}
-                onMouseLeave={() => setHoverIdx(null)}
               >
                 {[0.25, 0.5, 0.75].map((g) => {
                   const y = chart.H - chart.padY - g * (chart.H - 2 * chart.padY);
@@ -546,36 +703,84 @@ export function ArmyBattleView({
                 })}
                 <path d={chart.pathA} fill="none" stroke="#38bdf8" strokeWidth="2.5" strokeLinecap="round" />
                 <path d={chart.pathB} fill="none" stroke="#f87171" strokeWidth="2.5" strokeLinecap="round" />
-                {hoverIdx !== null && chart.tr[hoverIdx] && (
+                {activeTracePoint && (
                   <line
-                    x1={chart.padX + (chart.tr[hoverIdx].t / chart.maxT) * (chart.W - 2 * chart.padX)}
+                    x1={chart.padX + (activeTracePoint.t / chart.maxT) * (chart.W - 2 * chart.padX)}
                     y1={chart.padY}
-                    x2={chart.padX + (chart.tr[hoverIdx].t / chart.maxT) * (chart.W - 2 * chart.padX)}
+                    x2={chart.padX + (activeTracePoint.t / chart.maxT) * (chart.W - 2 * chart.padX)}
                     y2={chart.H - chart.padY}
                     stroke="#F0CA73"
-                    strokeWidth="1"
+                    strokeWidth="1.2"
                     strokeDasharray="3 3"
                   />
                 )}
               </svg>
+
+              {/* Curseur temporel tactile / clavier */}
+              <div className="flex items-center gap-3 text-[11px] font-mono-num text-stone-400">
+                <span>0s</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={chart.tr.length - 1}
+                  step={1}
+                  value={activePointIdx}
+                  onChange={(e) => setScrubIdx(Number(e.target.value))}
+                  aria-label={lang === 'fr' ? 'Instant de la bataille' : 'Battle timestamp'}
+                  className="flex-1 accent-[#D4A853]"
+                />
+                <span>{chart.maxT}s</span>
+                {isScrubbing && (
+                  <button
+                    type="button"
+                    onClick={() => setScrubIdx(null)}
+                    className="text-[#F0CA73] underline cursor-pointer"
+                  >
+                    {lang === 'fr' ? 'Fin' : 'End'}
+                  </button>
+                )}
+              </div>
             </div>
           )}
 
-          {/* Décomposition par unité */}
+          {/* Décomposition par unité (synchronisée avec le curseur temporel de la frise !) */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
             {[
-              { title: lang === 'fr' ? 'Rapport Armée A' : 'Army A Report', color: 'text-sky-400', bar: 'bg-sky-400', slots: battle.slotsA },
-              { title: lang === 'fr' ? 'Rapport Armée B' : 'Army B Report', color: 'text-red-400', bar: 'bg-red-400', slots: battle.slotsB },
+              {
+                title: lang === 'fr' ? 'Rapport Armée A' : 'Army A Report',
+                color: 'text-sky-400',
+                bar: 'bg-sky-400',
+                slots: battle.slotsA,
+                livePct: activeTracePoint?.slotHpPctA,
+              },
+              {
+                title: lang === 'fr' ? 'Rapport Armée B' : 'Army B Report',
+                color: 'text-red-400',
+                bar: 'bg-red-400',
+                slots: battle.slotsB,
+                livePct: activeTracePoint?.slotHpPctB,
+              },
             ].map((side) => (
               <div key={side.title} className="space-y-2">
-                <h3 className={`font-display text-sm font-bold uppercase tracking-wider ${side.color}`}>
-                  {side.title}
-                </h3>
+                <div className="flex items-center justify-between">
+                  <h3 className={`font-display text-sm font-bold uppercase tracking-wider ${side.color}`}>
+                    {side.title}
+                  </h3>
+                  {isScrubbing && activeTracePoint && (
+                    <span className="font-mono-num text-[10px] text-[#F0CA73]">
+                      {lang === 'fr' ? `État à ${activeTracePoint.t}s` : `State at ${activeTracePoint.t}s`}
+                    </span>
+                  )}
+                </div>
                 <div className="divide-y divide-[#232833] rounded-sm border border-[#272D38] bg-[#141822] px-3">
-                  {side.slots.map((rep) => {
+                  {side.slots.map((rep, idx) => {
                     const u = unitById[rep.unitId];
                     if (!u) return null;
                     const wg = rep.wargearIdx >= 0 ? u.wargear[rep.wargearIdx] : null;
+                    const shownPct =
+                      isScrubbing && side.livePct && side.livePct[idx] !== undefined
+                        ? side.livePct[idx]
+                        : rep.survivingHpPct;
                     return (
                       <div key={makeVariantId(rep.unitId, rep.wargearIdx)} className="py-2 space-y-1">
                         <div className="flex items-center justify-between gap-2">
@@ -587,12 +792,16 @@ export function ArmyBattleView({
                             </span>
                           </span>
                           <span className="font-mono-num text-[11px] shrink-0 text-stone-300">
-                            {rep.survivingHpPct > 0 ? `${rep.survivingHpPct}% PV` : `☠ ${rep.eliminatedAt}s`}
+                            {shownPct > 0
+                              ? `${shownPct}% PV`
+                              : rep.eliminatedAt !== null
+                                ? `☠ ${rep.eliminatedAt}s`
+                                : '0% PV'}
                           </span>
                         </div>
                         <div className="flex items-center gap-2">
                           <div className="flex-1 h-1.5 rounded-sm bg-[#222732] overflow-hidden">
-                            <div className={`h-full ${side.bar}`} style={{ width: `${rep.survivingHpPct}%` }} />
+                            <div className={`h-full transition-all duration-75 ${side.bar}`} style={{ width: `${shownPct}%` }} />
                           </div>
                           <span className="font-mono-num text-[10px] text-stone-400 w-24 text-right">
                             {rep.damageDealt.toLocaleString()} {lang === 'fr' ? 'dég.' : 'dmg'}

@@ -47,6 +47,10 @@ export interface RankedArmyComp {
   commanderCount: number;
   squadCount: number;
   breakdown: ArmyRoleBreakdown;
+  /** Pire matchup moyen contre les autres factions (point faible, façon TWW3) */
+  weakestVs: { faction: FactionId; margin: number } | null;
+  /** Meilleur matchup moyen contre les autres factions */
+  strongestVs: { faction: FactionId; margin: number } | null;
 }
 
 export interface FactionCompReport {
@@ -410,6 +414,8 @@ export function runFactionCompOptimization(
     wins: number;
     games: number;
     marginSum: number;
+    vsFactionSum: Partial<Record<FactionId, number>>;
+    vsFactionCnt: Partial<Record<FactionId, number>>;
   }
 
   const finalEntries: FinalEntry[] = [];
@@ -425,6 +431,8 @@ export function runFactionCompOptimization(
         wins: 0,
         games: 0,
         marginSum: 0,
+        vsFactionSum: {},
+        vsFactionCnt: {},
       });
       rank += 1;
     }
@@ -442,14 +450,20 @@ export function runFactionCompOptimization(
       );
       pairMargins.push({ i, j, margin: m });
 
+      const fI = finalEntries[i].faction;
+      const fJ = finalEntries[j].faction;
       const sA = m > 0.01 ? 1 : m < -0.01 ? 0 : 0.5;
       finalEntries[i].wins += sA;
       finalEntries[i].games += 1;
       finalEntries[i].marginSum += m;
+      finalEntries[i].vsFactionSum[fJ] = (finalEntries[i].vsFactionSum[fJ] ?? 0) + m;
+      finalEntries[i].vsFactionCnt[fJ] = (finalEntries[i].vsFactionCnt[fJ] ?? 0) + 1;
 
       finalEntries[j].wins += 1 - sA;
       finalEntries[j].games += 1;
       finalEntries[j].marginSum -= m;
+      finalEntries[j].vsFactionSum[fI] = (finalEntries[j].vsFactionSum[fI] ?? 0) - m;
+      finalEntries[j].vsFactionCnt[fI] = (finalEntries[j].vsFactionCnt[fI] ?? 0) + 1;
     }
   }
 
@@ -472,6 +486,14 @@ export function runFactionCompOptimization(
     const topComps: RankedArmyComp[] = mine.map((e, idx) => {
       const val = validateArmy({ id: e.id, faction: f, slots: e.slots }, unitById, settings, constraints);
       const breakdown = computeArmyRoleBreakdown({ id: e.id, faction: f, slots: e.slots }, unitById, settings);
+      const oppAvgs = FACTION_ORDER.filter((o) => o !== f && (e.vsFactionCnt[o] ?? 0) > 0)
+        .map((o) => ({
+          faction: o,
+          margin: Math.round(((e.vsFactionSum[o] ?? 0) / (e.vsFactionCnt[o] ?? 1)) * 1000) / 1000,
+        }))
+        .sort((a, b) => a.margin - b.margin);
+      const weakestVs = oppAvgs.length > 0 ? oppAvgs[0] : null;
+      const strongestVs = oppAvgs.length > 0 ? oppAvgs[oppAvgs.length - 1] : null;
       return {
         id: `${f}_top_${idx + 1}`,
         key: e.key,
@@ -485,6 +507,8 @@ export function runFactionCompOptimization(
         commanderCount: val.commanderCount,
         squadCount: val.squadCount,
         breakdown,
+        weakestVs,
+        strongestVs,
       };
     });
 

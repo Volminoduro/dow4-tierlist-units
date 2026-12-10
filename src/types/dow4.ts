@@ -298,6 +298,8 @@ export interface ArmyBattleTracePoint {
   hpPctB: number;
   aliveSquadsA: number;
   aliveSquadsB: number;
+  slotHpPctA?: number[];
+  slotHpPctB?: number[];
 }
 
 export interface ArmyBattleSlotReport {
