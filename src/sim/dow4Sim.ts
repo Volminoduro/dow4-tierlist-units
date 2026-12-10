@@ -631,8 +631,14 @@ export function computeAllDuels(units: Dow4Unit[], settings: SimSettings): DuelC
   const n = units.length;
   const baseCosts = units.map((u) => computeEffectiveCost(u, settings, -1));
 
-  // Profils cibles de référence par ArmourType (armure moyenne & taille)
+  // Profils cibles de référence par ArmourType (armure moyenne, effectif représentatif & taille)
   const refTargets: Record<ArmourType, Dow4Unit> = {} as Record<ArmourType, Dow4Unit>;
+  const refModelsByArmour: Record<ArmourType, number> = {
+    Infantry: 8,
+    'Heavy infantry': 4,
+    Vehicle: 1,
+    Monster: 1,
+  };
   for (const at of ARMOUR_TYPES) {
     const group = units.filter((u) => u.armourType === at);
     const avgArm = group.length ? Math.round(group.reduce((s, u) => s + u.armour, 0) / group.length) : 4;
@@ -641,6 +647,7 @@ export function computeAllDuels(units: Dow4Unit[], settings: SimSettings): DuelC
       ...sample,
       armourType: at,
       armour: avgArm,
+      models: refModelsByArmour[at],
       invSave: 0,
       meleeSpecialist: false,
       size: at === 'Vehicle' || at === 'Monster' ? 'Big' : 'Regular',
@@ -750,7 +757,8 @@ export function computeAllDuels(units: Dow4Unit[], settings: SimSettings): DuelC
 
     const vsArmour = {} as Record<ArmourType, number | null>;
     const dpsPer100Cost = {} as Record<ArmourType, number>;
-    const denom = settings.mode === 'pop' ? Math.max(1, u.pop || 5) * 20 : cost;
+    const popEquiv = isCommander(u) ? 10 : Math.max(1, u.pop || 5);
+    const denom = settings.mode === 'pop' ? popEquiv * 20 : cost;
 
     for (const at of ARMOUR_TYPES) {
       vsArmour[at] = armCnt[at] > 0 ? Math.round((armWins[at] / armCnt[at]) * 1000) / 1000 : null;
@@ -761,19 +769,22 @@ export function computeAllDuels(units: Dow4Unit[], settings: SimSettings): DuelC
       dpsPer100Cost[at] = Math.round(((rawDps / Math.max(1, denom)) * 100) * 10) / 10;
     }
 
-    const isRangedPrimary = eff.rangedDps > eff.meleeDps && eff.range >= 35;
     const frontlineRaw = ehp / Math.max(1, denom);
     let rangedRaw = 0;
-    if (isRangedPrimary) {
+    if (eff.rangedDps > 0 && eff.range > MELEE_RANGE) {
       const testDist = Math.min(45, eff.range);
       const rInf = squadDpsVs(u, refTargets.Infantry, testDist, false, false, false, wgIdx, -1, refTargets.Infantry.models, 0, eff.techMods);
       const rHeavy = squadDpsVs(u, refTargets['Heavy infantry'], testDist, false, false, false, wgIdx, -1, refTargets['Heavy infantry'].models, 0, eff.techMods);
       const rVeh = squadDpsVs(u, refTargets.Vehicle, testDist, false, false, false, wgIdx, -1, refTargets.Vehicle.models, 0, eff.techMods);
       const blendedRangedDps = Math.max(rInf, rHeavy, rVeh) * 0.65 + ((rInf + rHeavy + rVeh) / 3) * 0.35;
-      rangedRaw = (blendedRangedDps * (1 + eff.range / 90)) / Math.max(1, denom);
+      rangedRaw = (blendedRangedDps * (0.55 + eff.range / 60)) / Math.max(1, denom);
     }
-    const mobilityRaw =
-      ((u.speed + u.chargeSpeed * 0.6) * (eff.meleeDps + eff.rangedDps * 0.5)) / Math.max(1, denom);
+    const hasJumpOrFly =
+      /jump|flying/i.test(u.role) ||
+      (variant.wargearName ? /jump pack|teleport|sanctum/i.test(variant.wargearName) : false);
+    const moveScore = u.speed + u.chargeSpeed * 0.35 + (hasJumpOrFly ? 5.5 : 0);
+    const shockFactor = 0.75 + 0.25 * Math.min(1, (eff.meleeDps + eff.rangedDps * 0.6) / 60);
+    const mobilityRaw = moveScore * shockFactor;
 
     return {
       variant,
