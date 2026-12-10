@@ -569,3 +569,124 @@ export function formatWargearDeltas(deltas: WargearStatDeltas, lang: Lang): Arra
   }
   return chips;
 }
+
+export type WargearColumnRule = 'exclusive' | 'chain' | 'independent' | 'pool';
+
+export interface WargearColumnItem {
+  wg: WargearOption;
+  idx: number;
+}
+
+export interface WargearColumn {
+  id: string;
+  titleFr: string;
+  titleEn: string;
+  rule: WargearColumnRule;
+  items: WargearColumnItem[];
+}
+
+const SQUAD_CHAIN_RE = /^(mobbin' up|undying legions|force augmentation)\b/i;
+const SERGEANT_WEAPON_RE = /^(power sword\/hand flamer|thunder hammer\/plasma pistol)$/i;
+const BOSS_NOB_RE = /^boss nob$/i;
+const JUMP_PACK_RE = /^jump packs$/i;
+const ACCESSORY_RE = /^(auxiliary grenade launcher)$/i;
+
+/**
+ * Organise les équipements d'une unité en colonnes de slots fidèles au HUD Dawn of War IV :
+ * - 'exclusive' : choix mutuellement exclusifs dans la même colonne (1 seul équipement possible)
+ * - 'chain' : chaîne de progression cumulative (I → II) dans la même colonne
+ * - 'independent' : slot unique indépendant (cumulable avec les autres colonnes)
+ * - 'pool' : pool de capacités/passifs de Commandant (plusieurs slots disponibles en jeu)
+ */
+export function getWargearColumns(unit: Dow4Unit): WargearColumn[] {
+  if (!unit.wargear || unit.wargear.length === 0) return [];
+
+  const cols: WargearColumn[] = [];
+  const addToCol = (
+    id: string,
+    titleFr: string,
+    titleEn: string,
+    rule: WargearColumnRule,
+    item: WargearColumnItem
+  ) => {
+    let col = cols.find((c) => c.id === id);
+    if (!col) {
+      col = { id, titleFr, titleEn, rule, items: [] };
+      cols.push(col);
+    }
+    col.items.push(item);
+  };
+
+  const isCmd = unit.kind === 'commander';
+
+  unit.wargear.forEach((wg, idx) => {
+    const item: WargearColumnItem = { wg, idx };
+    const name = wg.name.trim();
+    const info = getWargearInfo(unit, wg);
+
+    if (isCmd) {
+      // Commandants : Col 1 = Armement (exclusif), Col 2 = Capacités actives, Col 3 = Défense & Passifs
+      const isWeaponSwap =
+        info.category === 'weapon' ||
+        /thunder hammer\/storm shield|servo-arc claw/i.test(name);
+      if (isWeaponSwap) {
+        addToCol('cmd_weapon', 'Armement', 'Weapon', 'exclusive', item);
+      } else if (info.category === 'active' || info.category === 'mobility') {
+        addToCol('cmd_active', 'Capacités actives', 'Active Abilities', 'pool', item);
+      } else if (info.category === 'defense') {
+        addToCol('cmd_defense', 'Défense & Reliques', 'Defense & Relics', 'pool', item);
+      } else {
+        addToCol('cmd_passive', 'Passifs & Auras', 'Passives & Auras', 'pool', item);
+      }
+      return;
+    }
+
+    // Unités régulières : colonnes de slots fidèles au jeu
+    if (SQUAD_CHAIN_RE.test(name)) {
+      addToCol('squad_size', 'Effectif', 'Squad Size', 'chain', item);
+    } else if (BOSS_NOB_RE.test(name)) {
+      addToCol('leader', 'Chef d’escouade', 'Squad Leader', 'independent', item);
+    } else if (SERGEANT_WEAPON_RE.test(name)) {
+      addToCol('sergeant', 'Sergent', 'Sergeant', 'exclusive', item);
+    } else if (JUMP_PACK_RE.test(name)) {
+      addToCol('mobility', 'Mobilité', 'Mobility', 'independent', item);
+    } else if (ACCESSORY_RE.test(name)) {
+      addToCol('accessory', 'Accessoire', 'Accessory', 'independent', item);
+    } else if (unit.slug === 'infiltrator-squad') {
+      addToCol('specialist', 'Spécialiste', 'Specialist', 'exclusive', item);
+    } else if (unit.slug === 'canoptek-spyder') {
+      addToCol('protocol', 'Protocole', 'Protocol', 'exclusive', item);
+    } else if (unit.slug === 'cybernetica-datasmith') {
+      addToCol('protocol', 'Protocole', 'Protocol', 'independent', item);
+    } else {
+      addToCol('weapon', 'Armement', 'Weapon', 'exclusive', item);
+    }
+  });
+
+  // Ajuste automatiquement la règle selon le nombre réel d'options dans chaque colonne
+  for (const col of cols) {
+    if (col.rule === 'chain') {
+      // Trie I avant II
+      col.items.sort((a, b) => a.wg.name.localeCompare(b.wg.name));
+      if (col.items.length === 1) col.rule = 'independent';
+    } else if (col.rule === 'exclusive' && col.items.length === 1) {
+      col.rule = 'independent';
+    }
+  }
+
+  // Si un Commandant a à la fois Défense et Passifs + Armement + Actifs (4 colonnes), fusionne Défense+Passifs en 3 colonnes propres
+  if (isCmd && cols.length > 3) {
+    const defIdx = cols.findIndex((c) => c.id === 'cmd_defense');
+    const pasIdx = cols.findIndex((c) => c.id === 'cmd_passive');
+    if (defIdx >= 0 && pasIdx >= 0) {
+      const target = cols[Math.min(defIdx, pasIdx)];
+      const source = cols[Math.max(defIdx, pasIdx)];
+      target.titleFr = 'Défense & Passifs';
+      target.titleEn = 'Defense & Passives';
+      target.items = [...target.items, ...source.items];
+      cols.splice(Math.max(defIdx, pasIdx), 1);
+    }
+  }
+
+  return cols;
+}

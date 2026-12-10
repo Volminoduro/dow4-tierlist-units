@@ -409,7 +409,7 @@ export default function App() {
           title={lang === 'fr' ? 'Remonter en haut' : 'Back to top'}
           aria-label={lang === 'fr' ? 'Remonter en haut' : 'Back to top'}
           className={`fixed bottom-4 z-30 border border-[#4A463E] bg-[#141415]/95 px-2.5 py-1.5 text-[#D8CEB8] shadow-[0_8px_22px_rgba(0,0,0,0.78)] hover:border-[#C5AC6B] hover:text-[#F5EFE2] hover:bg-[#1D1C1B] transition-all cursor-pointer flex items-center gap-1 text-xs font-semibold ${
-            selectedVariantId ? 'right-4 sm:right-[452px]' : 'right-4'
+            selectedVariantId ? 'right-4 sm:right-[506px]' : 'right-4'
           }`}
         >
           <ChevronUp className="w-3.5 h-3.5" />

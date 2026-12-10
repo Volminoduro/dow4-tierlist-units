@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { ArrowLeftRight, Clock, Shield, Swords } from 'lucide-react';
 import { FACTIONS, FACTION_ORDER, labelArmour } from '../data/dow4Metadata';
-import { formatWargearDeltas, getWargearInfo } from '../data/dow4WargearMeta';
+import { formatWargearDeltas, getWargearColumns, getWargearInfo } from '../data/dow4WargearMeta';
 import { computeEffectiveCost, getEffectiveUnitProfile, hasSimulatableWargearStats, planDuel, simulateDuel } from '../sim/dow4Sim';
 import type { Dow4Unit, Lang, SimSettings } from '../types/dow4';
 import { GameSprite, ResourceIcon, RoleIcon, UnitPortrait } from './RoleIcon';
@@ -187,10 +187,26 @@ export function DuelLabView({
                 className="w-full rounded-sm border border-[#2D3340] bg-[#090B0F] px-2.5 py-1.5 text-stone-200 disabled:opacity-50"
               >
                 <option value={-1}>{lang === 'fr' ? 'Équipement de base' : 'Default loadout'}</option>
-                {unitA.wargear.map((wg, idx) => (
-                  <option key={wg.name} value={idx}>
-                    {wg.name} (+{wg.req + wg.pow * settings.powerWeight + wg.dom * settings.dominionWeight}){hasSimulatableWargearStats(wg) ? '' : lang === 'fr' ? ' · Capacité' : ' · Ability'}
-                  </option>
+                {getWargearColumns(unitA).map((col, colIdx) => (
+                  <optgroup
+                    key={col.id}
+                    label={`C${colIdx + 1} · ${lang === 'fr' ? col.titleFr : col.titleEn}${
+                      col.rule === 'exclusive'
+                        ? lang === 'fr'
+                          ? ' (Exclusif)'
+                          : ' (Exclusive)'
+                        : col.rule === 'chain'
+                          ? ' (I → II)'
+                          : ''
+                    }`}
+                  >
+                    {col.items.map(({ wg, idx }) => (
+                      <option key={wg.name} value={idx}>
+                        {wg.name} (+{wg.req + wg.pow * settings.powerWeight + wg.dom * settings.dominionWeight})
+                        {hasSimulatableWargearStats(wg) ? '' : lang === 'fr' ? ' · Capacité' : ' · Ability'}
+                      </option>
+                    ))}
+                  </optgroup>
                 ))}
               </select>
             </div>
@@ -350,10 +366,26 @@ export function DuelLabView({
                 className="w-full rounded-sm border border-[#2D3340] bg-[#090B0F] px-2.5 py-1.5 text-stone-200 disabled:opacity-50"
               >
                 <option value={-1}>{lang === 'fr' ? 'Équipement de base' : 'Default loadout'}</option>
-                {unitB.wargear.map((wg, idx) => (
-                  <option key={wg.name} value={idx}>
-                    {wg.name} (+{wg.req + wg.pow * settings.powerWeight + wg.dom * settings.dominionWeight}){hasSimulatableWargearStats(wg) ? '' : lang === 'fr' ? ' · Capacité' : ' · Ability'}
-                  </option>
+                {getWargearColumns(unitB).map((col, colIdx) => (
+                  <optgroup
+                    key={col.id}
+                    label={`C${colIdx + 1} · ${lang === 'fr' ? col.titleFr : col.titleEn}${
+                      col.rule === 'exclusive'
+                        ? lang === 'fr'
+                          ? ' (Exclusif)'
+                          : ' (Exclusive)'
+                        : col.rule === 'chain'
+                          ? ' (I → II)'
+                          : ''
+                    }`}
+                  >
+                    {col.items.map(({ wg, idx }) => (
+                      <option key={wg.name} value={idx}>
+                        {wg.name} (+{wg.req + wg.pow * settings.powerWeight + wg.dom * settings.dominionWeight})
+                        {hasSimulatableWargearStats(wg) ? '' : lang === 'fr' ? ' · Capacité' : ' · Ability'}
+                      </option>
+                    ))}
+                  </optgroup>
                 ))}
               </select>
             </div>

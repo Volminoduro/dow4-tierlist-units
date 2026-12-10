@@ -1,5 +1,5 @@
-import { useMemo } from 'react';
-import { ArrowRightLeft, ChevronLeft, ChevronRight, Clock, Pin, Swords, X } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { ArrowDown, ArrowRightLeft, ChevronLeft, ChevronRight, Clock, Pin, Swords, X } from 'lucide-react';
 import {
   ARMOUR_TYPES,
   FACTIONS,
@@ -10,7 +10,12 @@ import {
   labelRole,
 } from '../data/dow4Metadata';
 import { FACTION_TECHS } from '../data/dow4Techs';
-import { formatWargearDeltas, getWargearInfo } from '../data/dow4WargearMeta';
+import {
+  formatWargearDeltas,
+  getWargearColumns,
+  getWargearInfo,
+  type WargearColumnRule,
+} from '../data/dow4WargearMeta';
 import { COPY } from '../data/i18n';
 import {
   computeBaseCost,
@@ -73,6 +78,7 @@ export function UnitDetailDrawer({
   onTestInDuelLab,
 }: UnitDetailDrawerProps) {
   const c = COPY[lang];
+  const [inspectedWg, setInspectedWg] = useState<{ unitId: string; idx: number } | null>(null);
 
   const unitById = useMemo(
     () => Object.fromEntries(allUnits.map((u) => [u.id, u])),
@@ -131,12 +137,45 @@ export function UnitDetailDrawer({
   const ehp = computeEffectiveHp(unit, settings, activeWargearIdx);
   const bestForThisUnit = bestVariantByUnit[unit.id] || unit.id;
   const appliedTechs = FACTION_TECHS.filter((t) => eff.techMods.appliedTechIds.includes(t.id));
+  const wargearCols = getWargearColumns(unit);
+  const inspectedIdx =
+    inspectedWg && inspectedWg.unitId === unit.id && inspectedWg.idx < unit.wargear.length
+      ? inspectedWg.idx
+      : activeWargearIdx >= 0
+        ? activeWargearIdx
+        : null;
+
+  const ruleBadge = (rule: WargearColumnRule) => {
+    switch (rule) {
+      case 'exclusive':
+        return {
+          label: lang === 'fr' ? 'Exclusif · 1 choix' : 'Exclusive · pick 1',
+          cls: 'border-[#6E2A25] bg-[#261110] text-[#E6B2AC]',
+        };
+      case 'chain':
+        return {
+          label: lang === 'fr' ? 'Palier I → II' : 'Tier I → II',
+          cls: 'border-[#2B5361] bg-[#0F1E24] text-[#8CD5EC]',
+        };
+      case 'independent':
+        return {
+          label: lang === 'fr' ? 'Cumulable' : 'Stackable',
+          cls: 'border-[#52472F] bg-[#1C1810] text-[#D8C58E]',
+        };
+      case 'pool':
+      default:
+        return {
+          label: lang === 'fr' ? 'Slots cmd' : 'Cmd slots',
+          cls: 'border-[#3A3834] bg-[#161617] text-[#C5C1B8]',
+        };
+    }
+  };
 
   return (
     <aside
       aria-label={unit.name}
       data-unit-drawer="true"
-      className="dow-drawer-in fixed inset-y-0 right-0 z-40 w-full sm:w-[440px] border-l border-[#3A3834] bg-[#0D0D0E] shadow-[-16px_0_40px_rgba(0,0,0,0.86)] flex flex-col"
+      className="dow-drawer-in fixed inset-y-0 right-0 z-40 w-full sm:w-[492px] border-l border-[#3A3834] bg-[#0D0D0E] shadow-[-16px_0_40px_rgba(0,0,0,0.86)] flex flex-col"
     >
       {/* Sticky Tactical Dossier Header with faction backdrop */}
       <div className="relative overflow-hidden border-b border-[#2D2C29] bg-[#141415] p-4 shrink-0">
@@ -574,14 +613,14 @@ export function UnitDetailDrawer({
           </section>
         )}
 
-        {/* Wargear Upgrades — Interactive Selector */}
+        {/* Wargear Upgrades — In-Game HUD Columnar Slot Display */}
         {unit.wargear.length > 0 && (
           <section className="space-y-2">
-            <h3 className="font-display text-sm font-bold tracking-wider uppercase text-[#E2BC6B]">
-              {c.wargearTitle} ({unit.wargear.length})
-            </h3>
-            <div className="divide-y divide-[#232833] rounded-sm border border-[#272D38] bg-[#141822]">
-              {/* Base loadout row */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="font-display text-sm font-bold tracking-wider uppercase text-[#C5AC6B]">
+                {c.wargearTitle} ({unit.wargear.length})
+              </h3>
+              {/* Base Loadout Toggle Pill */}
               {(() => {
                 const baseSum = summaries[unit.id];
                 const isSelected = activeWargearIdx === -1;
@@ -589,148 +628,250 @@ export function UnitDetailDrawer({
                 return (
                   <button
                     type="button"
-                    onClick={() => onSelectVariant(unit.id)}
-                    className={`w-full px-3 py-2 flex items-center justify-between gap-2 text-left transition-colors cursor-pointer ${
-                      isSelected ? 'bg-[#C99B3B]/15' : 'hover:bg-[#191F2B]'
+                    onClick={() => {
+                      setInspectedWg(null);
+                      onSelectVariant(unit.id);
+                    }}
+                    className={`inline-flex items-center gap-1.5 rounded-xs px-2 py-0.5 text-[11px] font-medium transition-colors cursor-pointer ${
+                      isSelected
+                        ? 'dow-pill-active font-semibold'
+                        : 'border border-[#2E2D2A] bg-[#151516] text-[#B5B1A8] hover:border-[#5C533D] hover:text-[#ECE7DC]'
                     }`}
                   >
-                    <span className="flex items-center gap-1.5 min-w-0">
-                      <span className={`font-medium truncate ${isSelected ? 'text-[#F0CA73]' : 'text-stone-200'}`}>
-                        {lang === 'fr' ? 'Équipement de base' : 'Default loadout'}
-                      </span>
-                      {isBest && (
-                        <span className="rounded-xs border border-[#5A4728] bg-[#1F190E] px-1 py-0.5 text-[10px] font-semibold text-[#F0CA73] shrink-0">
-                          ★ {c.bestLoadoutBadge}
-                        </span>
-                      )}
-                    </span>
+                    <span>{lang === 'fr' ? 'Base' : 'Default'}</span>
+                    {isBest && <span className="text-[#C5AC6B]">★</span>}
                     {baseSum && (
-                      <span className="font-mono-num text-[11px] font-semibold text-stone-300 shrink-0">
-                        {baseSum.tier} · {Math.round(baseSum.winRate * 100)}%
+                      <span className="font-mono-num text-[10px] opacity-85">
+                        {baseSum.tier}·{Math.round(baseSum.winRate * 100)}%
                       </span>
                     )}
                   </button>
                 );
               })()}
+            </div>
 
-              {unit.wargear.map((wg, idx) => {
-                const simulatable = hasSimulatableWargearStats(wg);
-                const vid = makeVariantId(unit.id, idx);
-                const wgSum = summaries[vid];
-                const isSelected = activeWargearIdx === idx;
-                const isBest = bestForThisUnit === vid && settings.wargearMode !== 'base';
-                const info = getWargearInfo(unit, wg);
-                const deltaChips = formatWargearDeltas(info.deltas, lang);
-                const inner = (
-                  <>
-                    <div className="flex items-start gap-2.5 min-w-0 flex-1">
-                      <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-xs border border-[#2F3645] bg-[#0B0E14]">
-                        <GameSprite spriteId={info.iconSprite} className="w-4 h-4" />
-                      </span>
-                      <div className="min-w-0 flex-1 space-y-1">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className={`font-semibold truncate ${isSelected ? 'text-[#F0CA73]' : 'text-stone-100'}`}>
-                            {wg.name}
-                          </span>
-                          {isBest && (
-                            <span className="rounded-xs border border-[#5A4728] bg-[#1F190E] px-1 py-0.5 text-[10px] font-semibold text-[#F0CA73] shrink-0">
-                              ★ {c.bestLoadoutBadge}
-                            </span>
-                          )}
-                          <span className="rounded-xs border border-[#2D3340] bg-[#10141C] px-1 py-0.5 text-[10px] text-stone-400 shrink-0">
-                            {lang === 'fr' ? info.categoryLabelFr : info.categoryLabelEn}
-                          </span>
-                          {info.cooldownSec !== null && (
-                            <span
-                              className="inline-flex items-center gap-0.5 rounded-xs border border-sky-500/35 bg-sky-950/50 px-1 py-0.5 font-mono-num text-[10px] font-semibold text-sky-300 shrink-0"
-                              title={lang === 'fr' ? 'Temps de recharge de la capacité' : 'Ability cooldown'}
-                            >
-                              <Clock className="w-2.5 h-2.5" />
-                              {info.cooldownSec}s
-                            </span>
-                          )}
-                        </div>
-
-                        <p className="text-[11px] leading-snug text-stone-400">
-                          {lang === 'fr' ? info.descFr : info.descEn}
-                        </p>
-
-                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono-num text-[10px]">
-                          {(wg.req > 0 || wg.pow > 0 || wg.dom > 0) && (
-                            <span className="inline-flex items-center gap-1.5 text-stone-300">
-                              {wg.req > 0 && (
-                                <span className="inline-flex items-center gap-0.5">
-                                  <ResourceIcon kind="req" className="w-3 h-3" />
-                                  {wg.req}
-                                </span>
-                              )}
-                              {wg.pow > 0 && (
-                                <span className="inline-flex items-center gap-0.5">
-                                  <ResourceIcon kind="pow" className="w-3 h-3" />
-                                  {wg.pow}
-                                </span>
-                              )}
-                              {wg.dom > 0 && (
-                                <span className="inline-flex items-center gap-0.5">
-                                  <ResourceIcon kind="dom" className="w-3 h-3" />
-                                  {wg.dom}
-                                </span>
-                              )}
-                            </span>
-                          )}
-                          {info.installTimeSec !== null && (
-                            <span className="text-stone-500">
-                              {lang === 'fr' ? `Install. ${info.installTimeSec}s` : `Install ${info.installTimeSec}s`}
-                            </span>
-                          )}
-                          {deltaChips.map((chip) => (
-                            <span
-                              key={chip.text}
-                              className={`rounded-xs px-1 py-0.5 ${
-                                chip.positive
-                                  ? 'bg-emerald-950/60 text-emerald-300 border border-emerald-500/25'
-                                  : 'bg-red-950/50 text-red-300 border border-red-500/25'
-                              }`}
-                            >
-                              {chip.text}
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-                    </div>
-                    {simulatable && wgSum && (
-                      <span className="font-mono-num text-[11px] font-bold text-[#F0CA73] shrink-0 pt-0.5">
-                        {wgSum.tier} · {Math.round(wgSum.winRate * 100)}%
-                      </span>
-                    )}
-                  </>
-                );
-
-                if (simulatable) {
-                  return (
-                    <button
-                      key={wg.name}
-                      type="button"
-                      onClick={() => onSelectVariant(vid)}
-                      className={`w-full px-3 py-2.5 flex items-start justify-between gap-2 text-left cursor-pointer transition-colors ${
-                        isSelected ? 'bg-[#C99B3B]/15' : 'hover:bg-[#191F2B]'
-                      }`}
-                    >
-                      {inner}
-                    </button>
-                  );
-                }
-
+            {/* Columns Grid (1, 2 or 3 side-by-side in-game HUD slot columns) */}
+            <div
+              className={`grid gap-2 items-start ${
+                wargearCols.length === 1
+                  ? 'grid-cols-1'
+                  : wargearCols.length === 2
+                    ? 'grid-cols-1 sm:grid-cols-2'
+                    : 'grid-cols-1 sm:grid-cols-3'
+              }`}
+            >
+              {wargearCols.map((col, colIdx) => {
+                const rb = ruleBadge(col.rule);
                 return (
                   <div
-                    key={wg.name}
-                    className="w-full px-3 py-2.5 flex items-start justify-between gap-2 text-left opacity-85"
+                    key={col.id}
+                    className="dow-subpanel rounded-xs overflow-hidden flex flex-col"
                   >
-                    {inner}
+                    {/* Column Header */}
+                    <div className="bg-[#151516] border-b border-[#272624] px-2 py-1.5 space-y-1">
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="font-display text-[10px] font-bold uppercase tracking-wider text-[#DCD5C5] truncate">
+                          {lang === 'fr' ? col.titleFr : col.titleEn}
+                        </span>
+                        <span className="font-mono-num text-[9px] text-[#78746C] shrink-0">
+                          C{colIdx + 1}
+                        </span>
+                      </div>
+                      <div>
+                        <span
+                          className={`inline-block rounded-xs border px-1.5 py-0 text-[9.5px] leading-4 font-semibold ${rb.cls}`}
+                        >
+                          {rb.label}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Column Items Stack */}
+                    <div className="p-1.5 space-y-1">
+                      {col.items.map(({ wg, idx }, itemPos) => {
+                        const simulatable = hasSimulatableWargearStats(wg);
+                        const vid = makeVariantId(unit.id, idx);
+                        const wgSum = summaries[vid];
+                        const isSelected = activeWargearIdx === idx;
+                        const isInspected = inspectedIdx === idx;
+                        const isBest = bestForThisUnit === vid && settings.wargearMode !== 'base';
+                        const info = getWargearInfo(unit, wg);
+                        const deltaChips = formatWargearDeltas(info.deltas, lang);
+
+                        return (
+                          <div key={wg.name}>
+                            {/* Mutual exclusivity OR progression connector between items in the same column */}
+                            {itemPos > 0 && col.rule === 'exclusive' && (
+                              <div className="flex items-center gap-1.5 my-1 px-1">
+                                <span className="h-px flex-1 bg-[#3A2220]" />
+                                <span className="font-mono-num text-[9px] font-bold uppercase text-[#B56A64]">
+                                  {lang === 'fr' ? 'ou' : 'or'}
+                                </span>
+                                <span className="h-px flex-1 bg-[#3A2220]" />
+                              </div>
+                            )}
+                            {itemPos > 0 && col.rule === 'chain' && (
+                              <div className="flex justify-center my-0.5 text-[#6CC7E3]">
+                                <ArrowDown className="w-3 h-3" />
+                              </div>
+                            )}
+
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setInspectedWg({ unitId: unit.id, idx });
+                                if (simulatable) onSelectVariant(vid);
+                              }}
+                              title={`${wg.name} — ${lang === 'fr' ? info.descFr : info.descEn}`}
+                              className={`w-full rounded-xs border p-1.5 text-left transition-colors cursor-pointer space-y-1 ${
+                                isSelected
+                                  ? 'border-[#C5AC6B] bg-[#211D14] shadow-[inset_0_1px_0_rgba(197,172,107,0.2)]'
+                                  : isInspected
+                                    ? 'border-[#5C533D] bg-[#191815]'
+                                    : 'border-[#272624] bg-[#121213] hover:border-[#4B4842] hover:bg-[#171718]'
+                              } ${!simulatable ? 'opacity-90' : ''}`}
+                            >
+                              <div className="flex items-start gap-1.5">
+                                <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-xs border border-[#32302C] bg-[#0A0A0B]">
+                                  <GameSprite spriteId={info.iconSprite} className="w-3.5 h-3.5" />
+                                </span>
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex items-start justify-between gap-1">
+                                    <span
+                                      className={`text-[11px] font-semibold leading-tight break-words ${
+                                        isSelected ? 'text-[#F0E6CC]' : 'text-[#E6E3DC]'
+                                      }`}
+                                    >
+                                      {isBest && <span className="text-[#C5AC6B] mr-0.5">★</span>}
+                                      {wg.name}
+                                    </span>
+                                  </div>
+
+                                  {/* Cost + Winrate / Cooldown Row */}
+                                  <div className="mt-0.5 flex flex-wrap items-center justify-between gap-1 font-mono-num text-[10px]">
+                                    <span className="inline-flex items-center gap-1 text-[#B0ACA2]">
+                                      {wg.req > 0 && (
+                                        <span className="inline-flex items-center gap-0.5">
+                                          <ResourceIcon kind="req" className="w-2.5 h-2.5" />
+                                          {wg.req}
+                                        </span>
+                                      )}
+                                      {wg.pow > 0 && (
+                                        <span className="inline-flex items-center gap-0.5">
+                                          <ResourceIcon kind="pow" className="w-2.5 h-2.5" />
+                                          {wg.pow}
+                                        </span>
+                                      )}
+                                      {wg.dom > 0 && (
+                                        <span className="inline-flex items-center gap-0.5">
+                                          <ResourceIcon kind="dom" className="w-2.5 h-2.5" />
+                                          {wg.dom}
+                                        </span>
+                                      )}
+                                    </span>
+
+                                    {simulatable && wgSum ? (
+                                      <span className="font-bold text-[#C5AC6B]">
+                                        {wgSum.tier}·{Math.round(wgSum.winRate * 100)}%
+                                      </span>
+                                    ) : info.cooldownSec !== null ? (
+                                      <span className="inline-flex items-center gap-0.5 text-[#7AD0EB]">
+                                        <Clock className="w-2.5 h-2.5" />
+                                        {info.cooldownSec}s
+                                      </span>
+                                    ) : (
+                                      <span className="text-[9px] text-[#848078]">
+                                        {lang === 'fr' ? 'Passif' : 'Passive'}
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+                              </div>
+
+                              {/* Compact Delta Chips (up to 3 inside slot card) */}
+                              {deltaChips.length > 0 && (
+                                <div className="flex flex-wrap gap-1 font-mono-num text-[9.5px] pt-0.5">
+                                  {deltaChips.slice(0, 3).map((chip) => (
+                                    <span
+                                      key={chip.text}
+                                      className={`rounded-xs px-1 py-0 leading-4 ${
+                                        chip.positive
+                                          ? 'bg-emerald-950/55 text-emerald-300 border border-emerald-500/25'
+                                          : 'bg-red-950/50 text-red-300 border border-red-500/25'
+                                      }`}
+                                    >
+                                      {chip.text}
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
                   </div>
                 );
               })}
             </div>
+
+            {/* Active / Inspected Wargear Detail Box */}
+            {inspectedIdx !== null && unit.wargear[inspectedIdx] && (() => {
+              const wg = unit.wargear[inspectedIdx];
+              const info = getWargearInfo(unit, wg);
+              const deltaChips = formatWargearDeltas(info.deltas, lang);
+              const simulatable = hasSimulatableWargearStats(wg);
+              return (
+                <div className="rounded-xs border border-[#3B362A] bg-[#141310] p-2.5 space-y-1.5 text-[11px]">
+                  <div className="flex flex-wrap items-center justify-between gap-1.5">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <GameSprite spriteId={info.iconSprite} className="w-3.5 h-3.5 shrink-0" />
+                      <span className="font-semibold text-[#EFE7D4] truncate">{wg.name}</span>
+                      <span className="rounded-xs border border-[#32302B] bg-[#0C0C0D] px-1 py-0 text-[9.5px] leading-4 text-[#A6A298]">
+                        {lang === 'fr' ? info.categoryLabelFr : info.categoryLabelEn}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1.5 font-mono-num text-[10px]">
+                      {info.cooldownSec !== null && (
+                        <span className="inline-flex items-center gap-0.5 rounded-xs border border-[#2B5361] bg-[#0F1E24] px-1.5 py-0 text-[#8CD5EC]">
+                          <Clock className="w-2.5 h-2.5" />
+                          {info.cooldownSec}s
+                        </span>
+                      )}
+                      {info.installTimeSec !== null && (
+                        <span className="text-[#949088]">
+                          {lang === 'fr' ? `Install. ${info.installTimeSec}s` : `Install ${info.installTimeSec}s`}
+                        </span>
+                      )}
+                      {!simulatable && (
+                        <span className="text-[#8E8A82] italic">
+                          {lang === 'fr' ? 'Hors DPS duel' : 'Not in duel DPS'}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  <p className="text-[#B8B4AA] leading-snug">
+                    {lang === 'fr' ? info.descFr : info.descEn}
+                  </p>
+                  {deltaChips.length > 0 && (
+                    <div className="flex flex-wrap gap-1 font-mono-num text-[10px]">
+                      {deltaChips.map((chip) => (
+                        <span
+                          key={chip.text}
+                          className={`rounded-xs px-1.5 py-0.5 ${
+                            chip.positive
+                              ? 'bg-emerald-950/55 text-emerald-300 border border-emerald-500/25'
+                              : 'bg-red-950/50 text-red-300 border border-red-500/25'
+                          }`}
+                        >
+                          {chip.text}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
           </section>
         )}
 
