@@ -9,7 +9,7 @@ import { TopBar, type AppTab } from './components/TopBar';
 import { UnitDetailDrawer } from './components/UnitDetailDrawer';
 import { UnitsDatabaseView } from './components/UnitsDatabaseView';
 import { DOW4_UNITS } from './data/dow4Units';
-import { DEFAULT_SETTINGS, computeAllDuels, isCommander } from './sim/dow4Sim';
+import { DEFAULT_SETTINGS, computeAllDuels, isCommander, parseVariantId } from './sim/dow4Sim';
 import type { ArmyComposition, ArmourType, FactionId, Lang, SimSettings, UsageKey } from './types/dow4';
 
 const STORAGE_KEY = 'dow4_tierlist_prefs_v3';
@@ -213,6 +213,31 @@ export default function App() {
     setSearchQuery('');
   };
 
+  const handleToggleSelectVariant = (variantId: string) => {
+    setSelectedVariantId((prev) => {
+      if (!prev) return variantId;
+      if (prev === variantId) return null;
+      if (settings.wargearMode !== 'all' && parseVariantId(prev).unitId === parseVariantId(variantId).unitId) {
+        return null;
+      }
+      return variantId;
+    });
+  };
+
+  // Ferme la fiche unité au clic à l'extérieur (dans le vide, hors tiroir et hors tuiles d'unité)
+  useEffect(() => {
+    if (!selectedVariantId) return;
+    const onDocClick = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (!target) return;
+      if (target.closest('[data-unit-drawer="true"]')) return;
+      if (target.closest('[data-unit-trigger="true"]')) return;
+      setSelectedVariantId(null);
+    };
+    document.addEventListener('click', onDocClick);
+    return () => document.removeEventListener('click', onDocClick);
+  }, [selectedVariantId]);
+
   const handleTogglePin = (variantId: string) => {
     setPinnedVariantId((prev) => (prev === variantId ? null : variantId));
   };
@@ -284,7 +309,7 @@ export default function App() {
               onViewModeChange={setViewMode}
               selectedVariantId={selectedVariantId}
               pinnedVariantId={pinnedVariantId}
-              onSelectVariant={setSelectedVariantId}
+              onSelectVariant={handleToggleSelectVariant}
               onClearAllFilters={clearAllFilters}
             />
           </div>
@@ -297,7 +322,7 @@ export default function App() {
             summaries={summaries}
             bestVariantByUnit={bestVariantByUnit}
             settings={settings}
-            onSelectVariant={setSelectedVariantId}
+            onSelectVariant={handleToggleSelectVariant}
           />
         )}
 
@@ -321,7 +346,7 @@ export default function App() {
             summaries={summaries}
             bestVariantByUnit={bestVariantByUnit}
             settings={settings}
-            onSelectVariant={setSelectedVariantId}
+            onSelectVariant={handleToggleSelectVariant}
             onLaunchArmyBattle={handleLaunchArmyBattle}
           />
         )}

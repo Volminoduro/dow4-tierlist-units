@@ -518,6 +518,7 @@ export function CompositionsView({
                         <button
                           key={`${slot.unitId}:${wgIdx}`}
                           type="button"
+                          data-unit-trigger="true"
                           onClick={() => onSelectVariant(makeVariantId(u.id, wgIdx))}
                           title={`${u.name}${wg ? ` (${wg.name})` : ''} ×${slot.count}`}
                           className="group w-[90px] rounded-sm border border-[#2E3545] bg-[#0B0E14] p-1.5 text-left hover:border-[#C99B3B] transition-colors cursor-pointer"
@@ -663,6 +664,7 @@ export function CompositionsView({
                   <button
                     key={`${up.unitId}:${up.wargearIdx}`}
                     type="button"
+                    data-unit-trigger="true"
                     onClick={() => onSelectVariant(makeVariantId(u.id, up.wargearIdx))}
                     className="w-full flex items-center justify-between gap-2 text-left hover:text-[#F0CA73] cursor-pointer"
                   >

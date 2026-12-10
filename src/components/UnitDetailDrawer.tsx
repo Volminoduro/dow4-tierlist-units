@@ -135,6 +135,7 @@ export function UnitDetailDrawer({
   return (
     <aside
       aria-label={unit.name}
+      data-unit-drawer="true"
       className="fixed inset-y-0 right-0 z-40 w-full sm:w-[430px] border-l border-[#3D311D] bg-[#0D1016] shadow-2xl flex flex-col"
     >
       {/* Sticky Header */}

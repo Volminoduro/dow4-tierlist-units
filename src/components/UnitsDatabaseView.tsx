@@ -223,6 +223,7 @@ export function UnitsDatabaseView({
               return (
                 <tr
                   key={u.id}
+                  data-unit-trigger="true"
                   onClick={() => onSelectVariant(targetVariantId)}
                   className="cursor-pointer hover:bg-[#191F2B] transition-colors"
                 >

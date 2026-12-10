@@ -336,6 +336,7 @@ export function TierListView({
                       <button
                         key={v.variantId}
                         type="button"
+                        data-unit-trigger="true"
                         onClick={() => onSelectVariant(v.variantId)}
                         className={`group text-left rounded-sm border p-2.5 transition-all duration-150 cursor-pointer flex gap-2.5 ${
                           isSelected
@@ -538,6 +539,7 @@ export function TierListView({
                 return (
                   <tr
                     key={v.variantId}
+                    data-unit-trigger="true"
                     onClick={() => onSelectVariant(v.variantId)}
                     className={`cursor-pointer transition-colors ${
                       selectedVariantId === v.variantId ? 'bg-[#C99B3B]/15' : 'hover:bg-[#191F2B]'
@@ -643,6 +645,7 @@ export function TierListView({
                 return (
                   <tr
                     key={v.variantId}
+                    data-unit-trigger="true"
                     onClick={() => onSelectVariant(v.variantId)}
                     className="cursor-pointer hover:bg-[#191F2B]"
                   >
