@@ -154,23 +154,41 @@ export function SidebarFilters({
           className="w-full accent-[#C5AC6B]"
         />
 
-        <p className="mt-1 text-[10.5px] leading-snug text-[#949088]">
-          {settings.veterancyLevel === 0 ? (
-            lang === 'fr'
-              ? 'Escouades fraîches (0 bonus). Jusqu’à +100 % PV (tous) & +50 % DPS (SM) au niv. 10.'
-              : 'Fresh squads (no bonus). Up to +100% HP (all) & +50% DPS (SM) at lv. 10.'
-          ) : (
-            <>
-              <span className="font-mono-num text-[#6CC7E3] font-semibold">
-                +{settings.veterancyLevel * 10}% {lang === 'fr' ? 'PV' : 'HP'}
-              </span>
-              <span className="mx-1 text-[#524E46]">·</span>
-              <span className="font-mono-num text-[#C5AC6B] font-semibold">
-                +{settings.veterancyLevel * 5}% DPS (SM)
-              </span>
-            </>
-          )}
-        </p>
+        <div className="mt-1.5 space-y-1 text-[10.5px] leading-snug">
+          <div className="flex items-center justify-between gap-2 text-[#949088]">
+            <span>{lang === 'fr' ? 'Toutes factions' : 'All factions'}</span>
+            <span
+              className={`font-mono-num font-semibold shrink-0 ${
+                settings.veterancyLevel > 0 ? 'text-[#6CC7E3]' : 'text-[#706C64]'
+              }`}
+            >
+              {settings.veterancyLevel > 0
+                ? `+${settings.veterancyLevel * 10}% ${lang === 'fr' ? 'PV' : 'HP'}`
+                : lang === 'fr'
+                  ? '0% PV (max +100%)'
+                  : '0% HP (max +100%)'}
+            </span>
+          </div>
+          <div className="flex items-center justify-between gap-2 text-[#949088]">
+            <span className="inline-flex items-center gap-1 min-w-0">
+              <img
+                src={FACTIONS['space-marines'].crestPath}
+                alt=""
+                aria-hidden="true"
+                referrerPolicy="no-referrer"
+                className="w-3 h-3 object-contain shrink-0"
+              />
+              <span className="truncate">Space Marines</span>
+            </span>
+            <span
+              className={`font-mono-num font-semibold shrink-0 ${
+                settings.veterancyLevel > 0 ? 'text-[#C5AC6B]' : 'text-[#706C64]'
+              }`}
+            >
+              {settings.veterancyLevel > 0 ? `+${settings.veterancyLevel * 5}% DPS` : '0% DPS (max +50%)'}
+            </span>
+          </div>
+        </div>
       </section>
 
       {/* Advanced Settings */}

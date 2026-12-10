@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { RefreshCw, Search, Swords, Trophy } from 'lucide-react';
+import { Database, RefreshCw, RotateCcw, Search, Swords, Trophy } from 'lucide-react';
 import { ARMOUR_TYPES, FACTIONS, FACTION_ORDER, labelArmour } from '../data/dow4Metadata';
 import { getWargearInfo } from '../data/dow4WargearMeta';
 import { DEFAULT_ARMY_FRAME } from '../sim/armySim';
@@ -8,6 +8,16 @@ import {
   type RankedArmyComp,
   runFactionCompOptimization,
 } from '../sim/compOptimizer';
+import {
+  clearLocalCompSnapshot,
+  getLoadedSharedPool,
+  getSharedSnapshot,
+  loadLocalCompSnapshot,
+  loadSharedCompsPool,
+  makeCompsPoolKey,
+  saveLocalCompSnapshot,
+} from '../sim/compsPool';
+import type { CompsPoolFile } from '../sim/compsPoolKey';
 import { makeVariantId } from '../sim/dow4Sim';
 import type {
   ArmyComposition,
@@ -86,7 +96,24 @@ export function CompositionsView({
   const [useBestWargear, setUseBestWargear] = useState<boolean>(initPrefs.useBestWargear);
   const [factionFilters, setFactionFilters] = useState<Set<FactionId>>(new Set());
   const [unitQuery, setUnitQuery] = useState<string>('');
+  const [sharedPool, setSharedPool] = useState<CompsPoolFile | null>(() => getLoadedSharedPool());
+  const [sharedPoolReady, setSharedPoolReady] = useState<boolean>(() => getLoadedSharedPool() !== null);
   const [snapshot, setSnapshot] = useState<CompMetaSnapshot | null>(null);
+  const [snapshotSource, setSnapshotSource] = useState<'shared' | 'local' | 'computed'>('shared');
+  const [sharedGeneratedAt, setSharedGeneratedAt] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (sharedPoolReady) return;
+    let cancelled = false;
+    loadSharedCompsPool().then((pool) => {
+      if (cancelled) return;
+      setSharedPool(pool);
+      setSharedPoolReady(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [sharedPoolReady]);
 
   useEffect(() => {
     try {
@@ -111,8 +138,32 @@ export function CompositionsView({
     [frame, budget, settings.popCap, includeCommander]
   );
 
-  // Recalcule automatiquement quand le cadre, les équipements, les techs ou les réglages du simulateur changent
+  const poolKey = useMemo(
+    () => makeCompsPoolKey(settings, constraints, includeCommander, useBestWargear),
+    [settings, constraints, includeCommander, useBestWargear]
+  );
+
+  const sharedEntry = useMemo(() => getSharedSnapshot(sharedPool, poolKey), [sharedPool, poolKey]);
+
+  // Charge le snapshot : 1) sauvegarde locale approfondie, 2) pool partagé pré-calculé, 3) calcul local 2 gén.
   useEffect(() => {
+    if (!sharedPoolReady) return;
+
+    const localSnap = loadLocalCompSnapshot(poolKey);
+    if (localSnap && localSnap.generationsRun >= (sharedEntry?.snapshot.generationsRun ?? 0)) {
+      setSnapshot(localSnap);
+      setSnapshotSource('local');
+      setSharedGeneratedAt(sharedEntry?.generatedAt ?? null);
+      return;
+    }
+
+    if (sharedEntry) {
+      setSnapshot(sharedEntry.snapshot);
+      setSnapshotSource('shared');
+      setSharedGeneratedAt(sharedEntry.generatedAt);
+      return;
+    }
+
     const next = runFactionCompOptimization(
       units,
       summaries,
@@ -127,7 +178,20 @@ export function CompositionsView({
       null
     );
     setSnapshot(next);
-  }, [units, summaries, bestVariantByUnit, settings, constraints, includeCommander, useBestWargear]);
+    setSnapshotSource('computed');
+    setSharedGeneratedAt(null);
+  }, [
+    sharedPoolReady,
+    sharedEntry,
+    poolKey,
+    units,
+    summaries,
+    bestVariantByUnit,
+    settings,
+    constraints,
+    includeCommander,
+    useBestWargear,
+  ]);
 
   const handleDeepenSearch = () => {
     if (!snapshot) return;
@@ -144,7 +208,34 @@ export function CompositionsView({
       },
       snapshot
     );
+    saveLocalCompSnapshot(poolKey, next);
     setSnapshot(next);
+    setSnapshotSource('local');
+  };
+
+  const handleResetLocalPool = () => {
+    clearLocalCompSnapshot(poolKey);
+    if (sharedEntry) {
+      setSnapshot(sharedEntry.snapshot);
+      setSnapshotSource('shared');
+      setSharedGeneratedAt(sharedEntry.generatedAt);
+      return;
+    }
+    const next = runFactionCompOptimization(
+      units,
+      summaries,
+      bestVariantByUnit,
+      settings,
+      {
+        constraints,
+        includeCommander,
+        useBestWargear,
+        generations: 2,
+      },
+      null
+    );
+    setSnapshot(next);
+    setSnapshotSource('computed');
   };
 
   const toggleFactionFilter = (fid: FactionId) => {
@@ -253,11 +344,69 @@ export function CompositionsView({
             </p>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <span
+              title={
+                snapshotSource === 'shared'
+                  ? lang === 'fr'
+                    ? `Pool Elo pré-calculé et partagé par tous les visiteurs${sharedGeneratedAt ? ` (généré le ${new Date(sharedGeneratedAt).toLocaleDateString('fr-FR')})` : ''}.`
+                    : `Precomputed Elo pool shared across all visitors${sharedGeneratedAt ? ` (generated ${new Date(sharedGeneratedAt).toLocaleDateString('en-US')})` : ''}.`
+                  : snapshotSource === 'local'
+                    ? lang === 'fr'
+                      ? 'Recherche approfondie sauvegardée localement dans votre navigateur.'
+                      : 'Deepened search saved locally in your browser.'
+                    : lang === 'fr'
+                      ? 'Calculé à la volée pour cette combinaison de réglages personnalisée.'
+                      : 'Computed on the fly for this custom settings combination.'
+              }
+              className={`inline-flex items-center gap-1 rounded-xs border px-2 py-0.5 text-[10.5px] font-medium ${
+                snapshotSource === 'shared'
+                  ? 'border-[#39D98A]/40 bg-[#10241A] text-[#7BE8B2]'
+                  : snapshotSource === 'local'
+                    ? 'border-[#C5AC6B]/50 bg-[#221D11] text-[#E6D096]'
+                    : 'border-[#34322F] bg-[#161617] text-[#9E9A92]'
+              }`}
+            >
+              <Database className="w-3 h-3" />
+              <span>
+                {snapshotSource === 'shared'
+                  ? lang === 'fr'
+                    ? 'Pool partagé'
+                    : 'Shared pool'
+                  : snapshotSource === 'local'
+                    ? lang === 'fr'
+                      ? 'Local · sauvé'
+                      : 'Local · saved'
+                    : lang === 'fr'
+                      ? 'Calcul local'
+                      : 'Local compute'}
+              </span>
+            </span>
+
             <span className="font-mono-num text-[11px] text-stone-400">
               {snapshot.generationsRun} {lang === 'fr' ? 'gén.' : 'gen.'} · {snapshot.totalBattlesSimulated}{' '}
               {lang === 'fr' ? 'batailles' : 'battles'}
             </span>
+
+            {snapshotSource === 'local' && (
+              <button
+                type="button"
+                onClick={handleResetLocalPool}
+                title={
+                  sharedEntry
+                    ? lang === 'fr'
+                      ? 'Revenir au pool partagé'
+                      : 'Revert to shared pool'
+                    : lang === 'fr'
+                      ? 'Réinitialiser le calcul local'
+                      : 'Reset local calculation'
+                }
+                className="inline-flex items-center gap-1 rounded-xs border border-[#3B3935] bg-[#161617] px-2 py-1.5 text-[11px] text-[#B5B1A8] hover:border-[#C5AC6B] hover:text-[#F0E8D4] transition-colors cursor-pointer"
+              >
+                <RotateCcw className="w-3 h-3" />
+              </button>
+            )}
+
             <button
               type="button"
               onClick={handleDeepenSearch}
