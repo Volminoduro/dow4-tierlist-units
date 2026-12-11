@@ -12,9 +12,17 @@ interface TopBarProps {
   lang: Lang;
   onToggleLang: () => void;
   settings: SimSettings;
+  isComputing?: boolean;
 }
 
-export function TopBar({ activeTab, onSelectTab, lang, onToggleLang, settings }: TopBarProps) {
+export function TopBar({
+  activeTab,
+  onSelectTab,
+  lang,
+  onToggleLang,
+  settings,
+  isComputing = false,
+}: TopBarProps) {
   const c = COPY[lang];
   const tabs: Array<{ id: AppTab; label: string }> = [
     { id: 'tierlist', label: c.navTierList },
@@ -99,7 +107,13 @@ export function TopBar({ activeTab, onSelectTab, lang, onToggleLang, settings }:
             }
             className="hidden lg:inline-flex items-center gap-1.5 dow-subpanel px-2 py-1 text-[11px] font-mono-num text-[#B5B1A8] hover:border-[#524E46] transition-colors cursor-pointer"
           >
-            <span className="w-1.5 h-1.5 rounded-full bg-[#39D98A] shadow-[0_0_5px_#39D98A]" />
+            <span
+              className={`w-1.5 h-1.5 rounded-full transition-colors ${
+                isComputing
+                  ? 'bg-[#E6B84C] shadow-[0_0_6px_#E6B84C] animate-pulse'
+                  : 'bg-[#39D98A] shadow-[0_0_5px_#39D98A]'
+              }`}
+            />
             <span className="text-[#E6DEC8] font-semibold">{modeBadge}</span>
             <span className="text-[#4B4944]">·</span>
             <span>WG: {wgBadge}</span>

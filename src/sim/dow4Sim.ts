@@ -265,6 +265,91 @@ function computeBaseRangedSplashMult(atk: Dow4Unit, aliveEnemyModels: number): n
   return totalDps > 0 ? weightedSplash / totalDps : 1;
 }
 
+type WgSplashKind = 'none' | 'squad' | 'flamer' | 'blast';
+
+interface CompiledWeapon {
+  weapon: Dow4Unit['weapons'][number];
+  isMeleeWep: boolean;
+  isAreaWeapon: boolean;
+  effMaxRange: number;
+  /** -1 si arme standard, ou index >= 0 dans le groupe de modes alternatifs (ex. Heat Ray) */
+  altGroupIdx: number;
+}
+
+interface UnitCombatMeta {
+  hasMeleeWeapon: boolean;
+  hasShred: boolean;
+  isBombSquig: boolean;
+  activeWeapons: CompiledWeapon[];
+  altGroupCount: number;
+  wgSplashKinds: WgSplashKind[];
+}
+
+const unitCombatMetaCache = new WeakMap<Dow4Unit, UnitCombatMeta>();
+
+function getUnitCombatMeta(u: Dow4Unit): UnitCombatMeta {
+  let meta = unitCombatMetaCache.get(u);
+  if (meta) return meta;
+
+  let hasMeleeWeapon = false;
+  let hasShred = false;
+  const rangedSigByName = new Map<string, string>();
+  const altModeNames = new Set<string>();
+
+  for (const w of u.weapons) {
+    if ((w.armourShred || 0) > 0) hasShred = true;
+    if (w.dps <= 0 || w.isAbility) continue;
+    const isMelee = w.kind === 'melee' || w.range <= MELEE_RANGE;
+    if (isMelee) {
+      hasMeleeWeapon = true;
+    } else {
+      const sig = `${w.range}:${w.pen}`;
+      const prev = rangedSigByName.get(w.name);
+      if (prev && prev !== sig) altModeNames.add(w.name);
+      else rangedSigByName.set(w.name, sig);
+    }
+  }
+
+  const altGroupIndexByName = new Map<string, number>();
+  let altGroupCount = 0;
+  for (const name of altModeNames) {
+    altGroupIndexByName.set(name, altGroupCount++);
+  }
+
+  const activeWeapons: CompiledWeapon[] = [];
+  for (const w of u.weapons) {
+    if (w.dps <= 0 || w.isAbility) continue;
+    const isMeleeWep = w.kind === 'melee' || w.range <= MELEE_RANGE;
+    activeWeapons.push({
+      weapon: w,
+      isMeleeWep,
+      isAreaWeapon: Boolean(w.perModelHit || w.hasBlast),
+      effMaxRange: Math.max(MELEE_RANGE, w.range),
+      altGroupIdx: !isMeleeWep && altGroupIndexByName.has(w.name) ? altGroupIndexByName.get(w.name)! : -1,
+    });
+  }
+
+  const wgSplashKinds: WgSplashKind[] = u.wargear.map((wg) => {
+    if (isSquadSizeWargear(wg)) return 'squad';
+    if (/(flamer|burna|skorcha)/i.test(wg.name)) return 'flamer';
+    if (/(killkannon|belleros|plasma culverin|thump gun|rokkit|missile|grenade|stikkbomb)/i.test(wg.name)) {
+      return 'blast';
+    }
+    return 'none';
+  });
+
+  meta = {
+    hasMeleeWeapon,
+    hasShred,
+    isBombSquig: u.name.includes('Bomb Squig'),
+    activeWeapons,
+    altGroupCount,
+    wgSplashKinds,
+  };
+  unitCombatMetaCache.set(u, meta);
+  return meta;
+}
+
 /**
  * Calcule le DPS soutenu d'une escouade complète contre une cible à une distance et un état donnés.
  * Règles Dawn of War IV :
@@ -300,6 +385,7 @@ export function squadDpsVs(
   const atkWg = atkWargearIdx >= 0 && atkWargearIdx < atk.wargear.length ? atk.wargear[atkWargearIdx] : null;
   const atkCoverBonus = atkInCover && !inMelee ? atkTech.coverDpsMult : 1;
   const gridArmourIdx = Math.max(0, defArmour - atkTech.penBonus);
+  const atkMeta = getUnitCombatMeta(atk);
 
   let total = 0;
 
@@ -324,14 +410,15 @@ export function squadDpsVs(
       if (defInCover && !inMelee) base *= 0.65;
       let isSplashWg = false;
       if (aliveEnemyModels > 1) {
-        if (isSquadSizeWargear(atkWg)) {
+        const sk = atkMeta.wgSplashKinds[atkWargearIdx];
+        if (sk === 'squad') {
           const sm = computeBaseRangedSplashMult(atk, aliveEnemyModels);
           base *= sm;
           if (sm > 1.05) isSplashWg = true;
-        } else if (/(flamer|burna|skorcha)/i.test(atkWg.name)) {
+        } else if (sk === 'flamer') {
           base *= Math.min(5, 1 + (aliveEnemyModels - 1) * 0.45);
           isSplashWg = true;
-        } else if (/(killkannon|belleros|plasma culverin|thump gun|rokkit|missile|grenade|stikkbomb)/i.test(atkWg.name)) {
+        } else if (sk === 'blast') {
           base *= 1 + Math.min(1.4, (aliveEnemyModels - 1) * 0.16);
           isSplashWg = true;
         }
@@ -354,29 +441,18 @@ export function squadDpsVs(
     return total;
   }
 
-  const hasMeleeWeapon = atk.weapons.some(
-    (w) => w.dps > 0 && !w.isAbility && (w.kind === 'melee' || w.range <= MELEE_RANGE)
-  );
+  const { hasMeleeWeapon, activeWeapons, altGroupCount } = atkMeta;
+  let altBest0 = 0;
+  let altBestArr: number[] | null = altGroupCount > 1 ? new Array(altGroupCount).fill(0) : null;
 
-  // Détecte les armes à modes de tir alternatifs (même nom, portée ou PA distinctes — ex. Heat Ray du Triarch Stalker)
-  const altModeBest = new Map<string, number>();
-  const altModeNames = new Set<string>();
-  const rangedSigByName = new Map<string, string>();
-  for (const w of atk.weapons) {
-    if (w.dps <= 0 || w.isAbility || w.kind === 'melee' || w.range <= MELEE_RANGE) continue;
-    const sig = `${w.range}:${w.pen}`;
-    const prev = rangedSigByName.get(w.name);
-    if (prev && prev !== sig) altModeNames.add(w.name);
-    else rangedSigByName.set(w.name, sig);
-  }
-
-  for (const w of atk.weapons) {
-    if (w.dps <= 0 || w.isAbility) continue;
-    const isMeleeWep = w.kind === 'melee' || w.range <= MELEE_RANGE;
+  for (let wi = 0; wi < activeWeapons.length; wi++) {
+    const cw = activeWeapons[wi];
+    const isMeleeWep = cw.isMeleeWep;
     if (isMeleeWep && !inMelee) continue;
     if (!isMeleeWep && inMelee && hasMeleeWeapon) continue;
-    if (!isMeleeWep && dist > Math.max(MELEE_RANGE, w.range)) continue;
+    if (!isMeleeWep && dist > cw.effMaxRange) continue;
 
+    const w = cw.weapon;
     const effPen = Math.max(0, w.pen + atkTech.penBonus);
     const armourMult = Math.max(0, 1 - Math.max(0, defArmour - effPen) * 0.08);
     const meleeMod = isMeleeWep ? (def.meleeSpecialist ? 0.7 : 1) * defTech.meleeTakenMult : 1;
@@ -389,15 +465,16 @@ export function squadDpsVs(
 
     // Mise à l'échelle zone / explosion contre escouades multi-figurines
     let splashMult = 1;
-    const isAreaWeapon = Boolean(w.perModelHit || w.hasBlast);
-    if (w.perModelHit && aliveEnemyModels > 1) {
-      const cov = Math.min(0.65, Math.max(0.2, w.splashRadius / 40));
-      splashMult = Math.min(7, 1 + (aliveEnemyModels - 1) * cov);
-    } else if (w.hasBlast && aliveEnemyModels > 1) {
-      const blastCov = Math.min(1, Math.max(0.25, w.splashRadius / 10));
-      splashMult = 1 + Math.min(1.6, (aliveEnemyModels - 1) * 0.18 * blastCov);
+    if (aliveEnemyModels > 1) {
+      if (w.perModelHit) {
+        const cov = Math.min(0.65, Math.max(0.2, w.splashRadius / 40));
+        splashMult = Math.min(7, 1 + (aliveEnemyModels - 1) * cov);
+      } else if (w.hasBlast) {
+        const blastCov = Math.min(1, Math.max(0.25, w.splashRadius / 10));
+        splashMult = 1 + Math.min(1.6, (aliveEnemyModels - 1) * 0.18 * blastCov);
+      }
     }
-    const areaResistMult = isAreaWeapon ? defTech.splashTakenMult : 1;
+    const areaResistMult = cw.isAreaWeapon ? defTech.splashTakenMult : 1;
 
     const wepDps =
       w.dps *
@@ -409,20 +486,25 @@ export function squadDpsVs(
       coverMult *
       splashMult *
       areaResistMult;
-    if (!isMeleeWep && altModeNames.has(w.name)) {
-      const cur = altModeBest.get(w.name) ?? 0;
-      if (wepDps > cur) altModeBest.set(w.name, wepDps);
+    if (cw.altGroupIdx >= 0) {
+      if (altBestArr) {
+        if (wepDps > altBestArr[cw.altGroupIdx]) altBestArr[cw.altGroupIdx] = wepDps;
+      } else if (wepDps > altBest0) {
+        altBest0 = wepDps;
+      }
     } else {
       total += wepDps;
     }
   }
 
-  for (const bestModeDps of altModeBest.values()) {
-    total += bestModeDps;
+  if (altGroupCount === 1) {
+    total += altBest0;
+  } else if (altBestArr) {
+    for (let g = 0; g < altGroupCount; g++) total += altBestArr[g];
   }
 
   // Fallback si aucune arme standard n'est parsée (ex. Bomb Squig Horde)
-  if (total === 0 && atk.weapons.length === 0 && inMelee && atk.name.includes('Bomb Squig')) {
+  if (total === 0 && atk.weapons.length === 0 && inMelee && atkMeta.isBombSquig) {
     return 95 * defTech.meleeTakenMult * defTech.splashTakenMult;
   }
 
@@ -507,12 +589,14 @@ export function simulateDuel(
     vetLevelB?: number;
     coverA?: boolean;
     coverB?: boolean;
+    effA?: EffectiveUnitProfile;
+    effB?: EffectiveUnitProfile;
   }
 ): DetailedDuelResult {
   const wgIdxA = options?.wargearA ?? -1;
   const wgIdxB = options?.wargearB ?? -1;
-  const effA = getEffectiveUnitProfile(a, s, wgIdxA, options?.vetLevelA);
-  const effB = getEffectiveUnitProfile(b, s, wgIdxB, options?.vetLevelB);
+  const effA = options?.effA ?? getEffectiveUnitProfile(a, s, wgIdxA, options?.vetLevelA);
+  const effB = options?.effB ?? getEffectiveUnitProfile(b, s, wgIdxB, options?.vetLevelB);
 
   const stratA =
     options?.strategyA && options.strategyA !== 'auto'
@@ -557,6 +641,25 @@ export function simulateDuel(
   const coverB = options?.coverB ?? (s.useCover && b.canCover);
 
   const MELEE_SATURATION_CAP = 12;
+
+  const metaA = getUnitCombatMeta(a);
+  const metaB = getUnitCombatMeta(b);
+  const shredOnB = metaA.hasShred ? 1 : 0;
+  const shredOnA = metaB.hasShred ? 1 : 0;
+  const isBombA = metaA.isBombSquig;
+  const isBombB = metaB.isBombSquig;
+
+  let hasPrevDps = false;
+  let prevDist = -1;
+  let prevInMelee = false;
+  let prevMovingA = false;
+  let prevMovingB = false;
+  let prevCoverA = false;
+  let prevCoverB = false;
+  let prevModelsA = -1;
+  let prevModelsB = -1;
+  let cachedDpsA = 0;
+  let cachedDpsB = 0;
 
   let t = 0;
   for (; t <= maxT; t += dt) {
@@ -608,51 +711,76 @@ export function simulateDuel(
     const meleeCapA = inMelee ? Math.min(scaleA, MELEE_SATURATION_CAP) : scaleA;
     const meleeCapB = inMelee ? Math.min(scaleB, MELEE_SATURATION_CAP) : scaleB;
 
-    const shredOnB = a.weapons.some((w) => (w.armourShred || 0) > 0) ? 1 : 0;
-    const shredOnA = b.weapons.some((w) => (w.armourShred || 0) > 0) ? 1 : 0;
-
-    const dpsPerSqA = squadDpsVs(
-      a,
-      b,
-      dist,
-      movingA,
-      inMelee,
-      activeCoverB,
-      wgIdxA,
-      wgIdxB,
-      aliveModelsB,
-      shredOnB,
-      effA.techMods,
-      effB.techMods,
-      activeCoverA
-    );
-    const dpsPerSqB = squadDpsVs(
-      b,
-      a,
-      dist,
-      movingB,
-      inMelee,
-      activeCoverA,
-      wgIdxB,
-      wgIdxA,
-      aliveModelsA,
-      shredOnA,
-      effB.techMods,
-      effA.techMods,
-      activeCoverB
-    );
+    let dpsPerSqA: number;
+    let dpsPerSqB: number;
+    if (
+      hasPrevDps &&
+      dist === prevDist &&
+      inMelee === prevInMelee &&
+      movingA === prevMovingA &&
+      movingB === prevMovingB &&
+      activeCoverA === prevCoverA &&
+      activeCoverB === prevCoverB &&
+      aliveModelsA === prevModelsA &&
+      aliveModelsB === prevModelsB
+    ) {
+      dpsPerSqA = cachedDpsA;
+      dpsPerSqB = cachedDpsB;
+    } else {
+      dpsPerSqA = squadDpsVs(
+        a,
+        b,
+        dist,
+        movingA,
+        inMelee,
+        activeCoverB,
+        wgIdxA,
+        wgIdxB,
+        aliveModelsB,
+        shredOnB,
+        effA.techMods,
+        effB.techMods,
+        activeCoverA
+      );
+      dpsPerSqB = squadDpsVs(
+        b,
+        a,
+        dist,
+        movingB,
+        inMelee,
+        activeCoverA,
+        wgIdxB,
+        wgIdxA,
+        aliveModelsA,
+        shredOnA,
+        effB.techMods,
+        effA.techMods,
+        activeCoverB
+      );
+      hasPrevDps = true;
+      prevDist = dist;
+      prevInMelee = inMelee;
+      prevMovingA = movingA;
+      prevMovingB = movingB;
+      prevCoverA = activeCoverA;
+      prevCoverB = activeCoverB;
+      prevModelsA = aliveModelsA;
+      prevModelsB = aliveModelsB;
+      cachedDpsA = dpsPerSqA;
+      cachedDpsB = dpsPerSqB;
+    }
 
     const dmgA = dpsPerSqA * meleeCapA * dt;
     const dmgB = dpsPerSqB * meleeCapB * dt;
 
-    if (a.name.includes('Bomb Squig') && inMelee) {
+    if (isBombA && inMelee) {
       const burst = 1400 * plan.countA;
       hpB -= burst;
       dmgDealtA += burst;
       hpA = 0;
       break;
     }
-    if (b.name.includes('Bomb Squig') && inMelee) {
+    if (isBombB && inMelee) {
       const burst = 1400 * plan.countB;
       hpA -= burst;
       dmgDealtB += burst;
@@ -749,12 +877,47 @@ export interface DuelComputationResult {
   bestVariantByUnit: Record<string, string>;
 }
 
+const DUEL_CACHE_MAX = 12;
+const duelComputationCache = new Map<string, DuelComputationResult>();
+
+function makeDuelCacheKey(units: Dow4Unit[], s: SimSettings): string {
+  const disabled = s.useFactionTechs ? [...(s.disabledTechIds || [])].sort().join(',') : '';
+  return `${units.length}|${s.mode}|${s.wargearMode}|${s.veterancyLevel}|${s.necronPopFallback ? 1 : 0}|${s.useFactionTechs ? 1 : 0}:${disabled}|${s.powerWeight}|${s.dominionWeight}|${s.upkeepMinutes}|${s.includeReinforce ? 1 : 0}|${s.popCap}|${s.useCover ? 1 : 0}|${s.useFactionPassives ? 1 : 0}|${s.startDistance}|${s.scope}`;
+}
+
+export function getCachedDuels(units: Dow4Unit[], settings: SimSettings): DuelComputationResult | null {
+  const cacheKey = makeDuelCacheKey(units, settings);
+  const cached = duelComputationCache.get(cacheKey);
+  if (!cached) return null;
+  duelComputationCache.delete(cacheKey);
+  duelComputationCache.set(cacheKey, cached);
+  return cached;
+}
+
+export function setCachedDuels(
+  units: Dow4Unit[],
+  settings: SimSettings,
+  result: DuelComputationResult
+): void {
+  const cacheKey = makeDuelCacheKey(units, settings);
+  duelComputationCache.delete(cacheKey);
+  duelComputationCache.set(cacheKey, result);
+  if (duelComputationCache.size > DUEL_CACHE_MAX) {
+    const oldestKey = duelComputationCache.keys().next().value;
+    if (oldestKey !== undefined) duelComputationCache.delete(oldestKey);
+  }
+}
+
 /**
  * Évalue les unités (et leurs variantes d'équipement selon settings.wargearMode)
  * contre le roster canonique de référence (1 entrée de base par unité adverse, sans biais de pondération).
  */
 export function computeAllDuels(units: Dow4Unit[], settings: SimSettings): DuelComputationResult {
+  const cached = getCachedDuels(units, settings);
+  if (cached) return cached;
+
   const n = units.length;
+  const baseEffs = units.map((u) => getEffectiveUnitProfile(u, settings, -1));
   const baseCosts = units.map((u) => computeEffectiveCost(u, settings, -1));
 
   // Profils cibles de référence par ArmourType (armure moyenne, effectif représentatif & taille)
@@ -797,7 +960,10 @@ export function computeAllDuels(units: Dow4Unit[], settings: SimSettings): DuelC
         budget: p.budget,
         usedPopFallback: p.usedPopFallback,
       };
-      const res = simulateDuel(units[i], units[j], p, settings);
+      const res = simulateDuel(units[i], units[j], p, settings, {
+        effA: baseEffs[i],
+        effB: baseEffs[j],
+      });
       baseM[i * n + j] = res.margin;
       baseM[j * n + i] = -res.margin;
     }
@@ -840,7 +1006,7 @@ export function computeAllDuels(units: Dow4Unit[], settings: SimSettings): DuelC
     const cost = wgIdx < 0 ? baseCosts[i] : computeEffectiveCost(u, settings, wgIdx);
     const ehp = computeEffectiveHp(u, settings, wgIdx);
     const popSlots = isCommander(u) ? 1 : Math.max(1, Math.floor(settings.popCap / Math.max(1, u.pop)));
-    const eff = getEffectiveUnitProfile(u, settings, wgIdx);
+    const eff = wgIdx < 0 ? baseEffs[i] : getEffectiveUnitProfile(u, settings, wgIdx);
 
     let wins = 0;
     let marginSum = 0;
@@ -861,7 +1027,12 @@ export function computeAllDuels(units: Dow4Unit[], settings: SimSettings): DuelC
       } else {
         p = planDuel(u, units[j], settings, cost, baseCosts[j]);
         if (!p) continue;
-        m = simulateDuel(u, units[j], p, settings, { wargearA: wgIdx, wargearB: -1 }).margin;
+        m = simulateDuel(u, units[j], p, settings, {
+          wargearA: wgIdx,
+          wargearB: -1,
+          effA: eff,
+          effB: baseEffs[j],
+        }).margin;
       }
 
       const score = m > 0.01 ? 1 : m < -0.01 ? 0 : 0.5;
@@ -1061,12 +1232,15 @@ export function computeAllDuels(units: Dow4Unit[], settings: SimSettings): DuelC
       ? allVariants.filter((v) => bestVariantByUnit[v.unit.id] === v.variantId)
       : allVariants;
 
-  return {
+  const result: DuelComputationResult = {
     displayVariants,
     allVariants,
     summaries,
     bestVariantByUnit,
   };
+
+  setCachedDuels(units, settings, result);
+  return result;
 }
 
 export { TIER_ORDER };

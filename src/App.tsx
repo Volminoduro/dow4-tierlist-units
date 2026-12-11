@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronUp } from 'lucide-react';
 import { ArmyBattleView } from './components/ArmyBattleView';
 import { CompositionsView } from './components/CompositionsView';
@@ -10,7 +10,16 @@ import { TopBar, type AppTab } from './components/TopBar';
 import { UnitDetailDrawer } from './components/UnitDetailDrawer';
 import { UnitsDatabaseView } from './components/UnitsDatabaseView';
 import { DOW4_UNITS } from './data/dow4Units';
-import { DEFAULT_SETTINGS, computeAllDuels, isCommander, parseVariantId } from './sim/dow4Sim';
+import {
+  DEFAULT_SETTINGS,
+  type DuelComputationResult,
+  computeAllDuels,
+  getCachedDuels,
+  isCommander,
+  parseVariantId,
+  setCachedDuels,
+} from './sim/dow4Sim';
+import type { DuelWorkerResponse } from './sim/duelWorker';
 import type { ArmyComposition, ArmourType, FactionId, Lang, SimSettings, UsageKey } from './types/dow4';
 
 const STORAGE_KEY = 'dow4_tierlist_prefs_v3';
@@ -87,8 +96,114 @@ export default function App() {
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
 
-  // Simulation des duels DoW4 (unités de base + variantes wargear selon settings.wargearMode)
-  const duelData = useMemo(() => computeAllDuels(DOW4_UNITS, settings), [settings]);
+  // Simulation des duels DoW4 hors thread principal (Web Worker + cache LRU synchrone + pré-chauffage Techs)
+  const [duelData, setDuelData] = useState<DuelComputationResult>(() =>
+    computeAllDuels(DOW4_UNITS, settings)
+  );
+  const [isComputingDuels, setIsComputingDuels] = useState<boolean>(false);
+  const workerRef = useRef<Worker | null>(null);
+  const workerBusyRef = useRef<boolean>(false);
+  const pendingJobRef = useRef<{ id: number; settings: SimSettings } | null>(null);
+  const latestReqIdRef = useRef<number>(0);
+  const didMountRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    if (typeof Worker === 'undefined') return;
+    let worker: Worker | null = null;
+    try {
+      worker = new Worker(new URL('./sim/duelWorker.ts', import.meta.url), { type: 'module' });
+      worker.onmessage = (event: MessageEvent<DuelWorkerResponse>) => {
+        const { id, settings: respSettings, result, prewarm } = event.data;
+        setCachedDuels(DOW4_UNITS, respSettings, result);
+        if (!prewarm && id === latestReqIdRef.current) {
+          setDuelData(result);
+          setIsComputingDuels(false);
+        }
+
+        // Dépile uniquement la dernière requête en attente (évite toute file d'attente sur les sliders)
+        const next = pendingJobRef.current;
+        pendingJobRef.current = null;
+        if (next && workerRef.current) {
+          const hit = getCachedDuels(DOW4_UNITS, next.settings);
+          if (hit) {
+            workerBusyRef.current = false;
+            if (next.id === latestReqIdRef.current) {
+              setDuelData(hit);
+              setIsComputingDuels(false);
+            }
+          } else {
+            workerBusyRef.current = true;
+            workerRef.current.postMessage(next);
+          }
+        } else {
+          workerBusyRef.current = false;
+        }
+      };
+      worker.onerror = () => {
+        worker?.terminate();
+        workerRef.current = null;
+        workerBusyRef.current = false;
+        pendingJobRef.current = null;
+        setIsComputingDuels(false);
+      };
+      workerRef.current = worker;
+    } catch {
+      workerRef.current = null;
+    }
+
+    // Pré-chauffe en arrière-plan le mode technologique opposé (Aucune <-> Techs max) pour bascule instantanée
+    const prewarmTimer = window.setTimeout(() => {
+      if (!workerRef.current || workerBusyRef.current) return;
+      const oppositeTech: SimSettings = {
+        ...settings,
+        useFactionTechs: !settings.useFactionTechs,
+        disabledTechIds: [],
+      };
+      if (!getCachedDuels(DOW4_UNITS, oppositeTech)) {
+        workerBusyRef.current = true;
+        workerRef.current.postMessage({ id: 0, settings: oppositeTech, prewarm: true });
+      }
+    }, 300);
+
+    return () => {
+      window.clearTimeout(prewarmTimer);
+      worker?.terminate();
+      workerRef.current = null;
+      workerBusyRef.current = false;
+      pendingJobRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!didMountRef.current) {
+      didMountRef.current = true;
+      return;
+    }
+
+    const cached = getCachedDuels(DOW4_UNITS, settings);
+    if (cached) {
+      latestReqIdRef.current += 1;
+      pendingJobRef.current = null;
+      setDuelData(cached);
+      setIsComputingDuels(false);
+      return;
+    }
+
+    if (workerRef.current) {
+      const reqId = ++latestReqIdRef.current;
+      setIsComputingDuels(true);
+      if (workerBusyRef.current) {
+        pendingJobRef.current = { id: reqId, settings };
+      } else {
+        workerBusyRef.current = true;
+        workerRef.current.postMessage({ id: reqId, settings });
+      }
+    } else {
+      setDuelData(computeAllDuels(DOW4_UNITS, settings));
+      setIsComputingDuels(false);
+    }
+  }, [settings]);
+
   const { summaries, displayVariants, bestVariantByUnit } = duelData;
 
   // Variantes filtrées pour la vue Tier List
@@ -292,6 +407,7 @@ export default function App() {
         lang={lang}
         onToggleLang={() => setLang((l) => (l === 'fr' ? 'en' : 'fr'))}
         settings={settings}
+        isComputing={isComputingDuels}
       />
 
       <main className="relative z-10 mx-auto w-full max-w-[1520px] flex-1 px-3 py-3.5 sm:px-5">
