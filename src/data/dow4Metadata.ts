@@ -134,7 +134,7 @@ export const USAGE_META: Record<UsageKey, { fr: string; en: string; shortFr: str
   antiInfantry: { fr: 'Anti-Infanterie', en: 'Anti-Infantry', shortFr: 'Anti-Inf.', shortEn: 'Anti-Inf.' },
   antiHeavy: { fr: 'Anti-Inf. lourde', en: 'Anti-Heavy Inf.', shortFr: 'Anti-Lourd', shortEn: 'Anti-Heavy' },
   antiVehicle: { fr: 'Anti-Véhicule', en: 'Anti-Vehicle', shortFr: 'Anti-Véh.', shortEn: 'Anti-Veh.' },
-  frontline: { fr: 'Ligne de front', en: 'Frontline Tank', shortFr: 'Encaissement', shortEn: 'Frontline' },
+  frontline: { fr: 'Encaissement', en: 'Durability', shortFr: 'Encaissement', shortEn: 'Durability' },
   ranged: { fr: 'Appui feu / Portée', en: 'Ranged Firepower', shortFr: 'Tir portée', shortEn: 'Ranged' },
   mobility: { fr: 'Choc & Mobilité', en: 'Shock & Mobility', shortFr: 'Mobilité', shortEn: 'Mobility' },
 };

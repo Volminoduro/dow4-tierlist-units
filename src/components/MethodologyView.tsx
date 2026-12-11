@@ -108,7 +108,7 @@ export function MethodologyView({ lang }: MethodologyViewProps) {
       <section className="space-y-2 border-t border-[#252A36] pt-4">
         <h2 className="font-display text-xl font-bold text-stone-100">3. Typologies d’usage & Tiers S → F</h2>
         <p>
-          Les rangs <strong className="text-[#F0CA73]">S → F</strong> reflètent le centile du taux de victoire et de la marge moyenne en duel. Les 6 typologies d’usage (Anti-Infanterie, Anti-Infanterie lourde, Anti-Véhicule, Ligne de front, Appui feu, Choc & Mobilité) sont calculées en centiles (0–100) sur la distribution des unités régulières, puis les Commandants sont projetés sur cette même échelle afin qu’ils ne faussent pas le calibrage des escouades normales.
+          Les rangs <strong className="text-[#F0CA73]">S → F</strong> reflètent le centile du taux de victoire et de la marge moyenne en duel. Les 6 typologies d’usage (Anti-Infanterie, Anti-Infanterie lourde, Anti-Véhicule, Encaissement, Appui feu, Choc & Mobilité) sont calculées en centiles (0–100) sur la distribution des unités régulières, puis les Commandants sont projetés sur cette même échelle afin qu’ils ne faussent pas le calibrage des escouades normales.
         </p>
       </section>
     </div>
