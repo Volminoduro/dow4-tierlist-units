@@ -160,12 +160,28 @@ export function UnitsDatabaseView({
                   key={fid}
                   type="button"
                   onClick={() => setFactionFilter(active ? 'all' : fid)}
-                  className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-xs text-[11px] font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                  style={
                     active
-                      ? 'dow-pill-crimson font-semibold'
-                      : 'bg-[#171718] text-[#B5B1A8] border border-[#2C2B28] hover:border-[#4B4842] hover:text-[#ECE7DC]'
+                      ? {
+                          borderColor: fm.accent,
+                          background: `linear-gradient(180deg, ${fm.accent}2e 0%, ${fm.accent}14 100%)`,
+                          boxShadow: `inset 0 1px 0 ${fm.accent}33`,
+                        }
+                      : undefined
+                  }
+                  className={`relative overflow-hidden inline-flex items-center gap-1.5 pl-2.5 pr-2 py-1 rounded-xs text-[11px] font-medium border transition-colors whitespace-nowrap cursor-pointer ${
+                    active
+                      ? 'text-[#F5EFE2] font-semibold'
+                      : 'bg-[#171718] text-[#B5B1A8] border-[#2C2B28] hover:border-[#4B4842] hover:text-[#ECE7DC]'
                   }`}
                 >
+                  <span
+                    aria-hidden="true"
+                    className={`absolute inset-y-0 left-0 w-[3px] transition-opacity ${
+                      active ? 'opacity-100' : 'opacity-85'
+                    }`}
+                    style={{ backgroundColor: fm.accent }}
+                  />
                   <img
                     src={fm.crestPath}
                     alt=""

@@ -517,12 +517,28 @@ export function CompositionsView({
                 key={rep.faction}
                 type="button"
                 onClick={() => toggleFactionFilter(rep.faction)}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-sm text-xs font-medium transition-colors cursor-pointer ${
+                style={
                   active
-                    ? 'bg-gradient-to-r from-[#8C1D18]/45 to-[#C99B3B]/20 text-[#F2D58E] border border-[#C99B3B]/65 font-semibold'
-                    : 'bg-[#151A23] text-stone-300 border border-[#242A36] hover:border-[#4D3F27]'
+                    ? {
+                        borderColor: fm.accent,
+                        background: `linear-gradient(180deg, ${fm.accent}2e 0%, ${fm.accent}14 100%)`,
+                        boxShadow: `inset 0 1px 0 ${fm.accent}33`,
+                      }
+                    : undefined
+                }
+                className={`relative overflow-hidden inline-flex items-center gap-1.5 pl-3 pr-2.5 py-1.5 rounded-xs text-xs font-medium border transition-colors cursor-pointer ${
+                  active
+                    ? 'text-[#F5EFE2] font-semibold'
+                    : 'bg-[#171718] text-[#B5B1A8] border-[#2C2B28] hover:border-[#4B4842] hover:text-[#ECE7DC]'
                 }`}
               >
+                <span
+                  aria-hidden="true"
+                  className={`absolute inset-y-0 left-0 w-[3px] transition-opacity ${
+                    active ? 'opacity-100' : 'opacity-85'
+                  }`}
+                  style={{ backgroundColor: fm.accent }}
+                />
                 <img
                   src={fm.crestPath}
                   alt=""
@@ -530,7 +546,7 @@ export function CompositionsView({
                   className="w-4 h-4 object-contain shrink-0"
                 />
                 <span>{lang === 'fr' ? fm.nameFr : fm.nameEn}</span>
-                <span className="font-mono-num text-[10px] text-stone-400">{rep.elo}</span>
+                <span className="font-mono-num text-[10px] text-[#A6A298]">{rep.elo}</span>
               </button>
             );
           })}
@@ -565,8 +581,13 @@ export function CompositionsView({
               return (
                 <div
                   key={comp.key}
-                  className="dow-panel rounded-md p-3.5 space-y-3 hover:border-[#6B562E] transition-colors"
+                  className="dow-panel relative overflow-hidden rounded-md p-3.5 pl-4 space-y-3 hover:border-[#6B562E] transition-colors"
                 >
+                  <span
+                    aria-hidden="true"
+                    className="absolute inset-y-0 left-0 w-[3px] opacity-90"
+                    style={{ backgroundColor: fm.accent }}
+                  />
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2 text-xs">
                       <span
@@ -616,7 +637,7 @@ export function CompositionsView({
                       className="dow-chamfer-sm inline-flex items-center gap-1.5 border border-[#8C1D18] bg-gradient-to-r from-[#6E1714]/70 via-[#8C1D18]/80 to-[#6E1714]/70 px-2.5 py-1 text-[11px] font-semibold text-[#F5DA9A] hover:brightness-110 transition-all cursor-pointer"
                     >
                       <Swords className="w-3 h-3" />
-                      <span>{lang === 'fr' ? '⚔ Combat' : '⚔ Battle'}</span>
+                      <span>{lang === 'fr' ? 'Combat' : 'Battle'}</span>
                     </button>
                   </div>
 

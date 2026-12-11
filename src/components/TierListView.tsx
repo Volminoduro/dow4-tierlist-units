@@ -265,12 +265,28 @@ export function TierListView({
                   type="button"
                   onClick={() => onSelectFaction(active ? 'all' : fid)}
                   title={lang === 'fr' ? fm.nameFr : fm.nameEn}
-                  className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-xs text-[11px] font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                  style={
                     active
-                      ? 'dow-pill-crimson font-semibold'
-                      : 'bg-[#171718] text-[#B5B1A8] border border-[#2C2B28] hover:border-[#4B4842] hover:text-[#ECE7DC]'
+                      ? {
+                          borderColor: fm.accent,
+                          background: `linear-gradient(180deg, ${fm.accent}2e 0%, ${fm.accent}14 100%)`,
+                          boxShadow: `inset 0 1px 0 ${fm.accent}33`,
+                        }
+                      : undefined
+                  }
+                  className={`relative overflow-hidden inline-flex items-center gap-1.5 pl-2.5 pr-2 py-1 rounded-xs text-[11px] font-medium border transition-colors whitespace-nowrap cursor-pointer ${
+                    active
+                      ? 'text-[#F5EFE2] font-semibold'
+                      : 'bg-[#171718] text-[#B5B1A8] border-[#2C2B28] hover:border-[#4B4842] hover:text-[#ECE7DC]'
                   }`}
                 >
+                  <span
+                    aria-hidden="true"
+                    className={`absolute inset-y-0 left-0 w-[3px] transition-opacity ${
+                      active ? 'opacity-100' : 'opacity-85'
+                    }`}
+                    style={{ backgroundColor: fm.accent }}
+                  />
                   <img
                     src={fm.crestPath}
                     alt=""
@@ -538,42 +554,43 @@ export function TierListView({
                             onSelectVariant(v.variantId);
                           }
                         }}
-                        className={`dow-unit-card group relative overflow-hidden text-left rounded-xs border p-1.5 pl-2.5 cursor-pointer flex gap-2 focus:outline-none focus-visible:ring-1 focus-visible:ring-[#C5AC6B] ${
+                        className={`dow-unit-card group relative overflow-hidden text-left rounded-xs border p-2 pl-3 cursor-pointer flex items-stretch gap-2.5 h-full focus:outline-none focus-visible:ring-1 focus-visible:ring-[#C5AC6B] ${
                           isSelected
                             ? 'border-[#C5AC6B] bg-[#1E1C17] shadow-[inset_0_1px_0_rgba(197,172,107,0.22)]'
                             : 'border-[#2A2927] hover:border-[#6A5E42]'
                         }`}
                       >
-                        {/* In-game HUD faction accent rail */}
+                        {/* In-game HUD faction accent rail (matches faction filter buttons) */}
                         <span
                           aria-hidden="true"
-                          className="absolute inset-y-0 left-0 w-[2.5px] opacity-80 group-hover:opacity-100 transition-opacity"
+                          className="absolute inset-y-0 left-0 w-[3px] opacity-85 group-hover:opacity-100 transition-opacity"
                           style={{ backgroundColor: fm.accent }}
                         />
 
                         {/* Compact Official In-Game Unit Portrait */}
-                        <div className="relative shrink-0">
+                        <div className="relative shrink-0 self-center">
                           <UnitPortrait
                             unit={u}
-                            className="w-9 h-[50px] border border-[#343330] group-hover:border-[#6A5E42] transition-colors"
+                            className="w-[46px] h-[68px] border border-[#343330] group-hover:border-[#6A5E42] transition-colors"
                           />
                           <img
                             src={fm.crestPath}
                             alt=""
                             aria-hidden="true"
                             referrerPolicy="no-referrer"
-                            className="absolute -bottom-1 -right-1 w-3.5 h-3.5 object-contain bg-[#0A0A0B]/95 p-0.5 border border-[#35332F]"
+                            className="absolute -bottom-1 -right-1 w-4 h-4 object-contain bg-[#0A0A0B]/95 p-0.5 border border-[#35332F]"
                           />
                         </div>
 
-                        {/* Compact Unit Tactical Info */}
-                        <div className="min-w-0 flex-1 flex flex-col justify-between pb-0.5">
-                          <div>
-                            <div className="flex items-start justify-between gap-1">
-                              <span className="font-semibold text-[13px] leading-tight text-[#ECE7DC] truncate group-hover:text-[#F4EBD6] transition-colors">
+                        {/* Uniform 4-Band Unit Tactical Info */}
+                        <div className="min-w-0 flex-1 flex flex-col justify-between">
+                          <div className="space-y-1">
+                            {/* Band 1: Unit Name + Pin + Role */}
+                            <div className="flex items-center justify-between gap-1.5 h-[17px]">
+                              <span className="font-semibold text-[13px] leading-none text-[#ECE7DC] truncate group-hover:text-[#F4EBD6] transition-colors">
                                 {u.name}
                               </span>
-                              <div className="flex items-center gap-0.5 shrink-0">
+                              <div className="flex items-center gap-1 shrink-0">
                                 {onTogglePin && (
                                   <button
                                     type="button"
@@ -593,60 +610,73 @@ export function TierListView({
                                     <Pin className="w-2.5 h-2.5" />
                                   </button>
                                 )}
-                                <RoleIcon unit={u} className="w-3 h-3 opacity-90" />
+                                <RoleIcon unit={u} className="w-3.5 h-3.5 opacity-90 shrink-0" />
                               </div>
                             </div>
 
-                            {v.wargearName && v.wargearIdx >= 0 && (() => {
-                              const wgInfo = getWargearInfo(u, u.wargear[v.wargearIdx]);
-                              return (
-                                <div className="mt-0.5 flex items-center gap-1 truncate">
-                                  <span
-                                    className="inline-flex items-center gap-1 max-w-full truncate rounded-xs border border-[#52472F] bg-[#1A1710] px-1 py-0 text-[9.5px] leading-4 font-medium text-[#DFC98E]"
-                                    title={`${v.wargearName} — ${lang === 'fr' ? wgInfo.descFr : wgInfo.descEn}`}
-                                  >
-                                    <GameSprite spriteId={wgInfo.iconSprite} className="w-2.5 h-2.5 shrink-0" />
-                                    <span className="truncate">
-                                      {settings.wargearMode === 'all' && v.isBestForUnit ? '★ ' : ''}
-                                      {v.wargearName}
-                                    </span>
-                                    {wgInfo.cooldownSec !== null && (
-                                      <span className="font-mono-num text-[9px] text-[#7AD0EB] shrink-0">
-                                        · {wgInfo.cooldownSec}s
+                            {/* Band 2: Wargear Pill (fixed height so Band 3 stays aligned across all cards) */}
+                            <div className="flex items-center h-[18px] min-w-0">
+                              {v.wargearName && v.wargearIdx >= 0 ? (
+                                (() => {
+                                  const wgInfo = getWargearInfo(u, u.wargear[v.wargearIdx]);
+                                  return (
+                                    <span
+                                      className="inline-flex items-center gap-1 max-w-full h-[17px] truncate rounded-xs border border-[#52472F] bg-[#1A1710] px-1.5 text-[9.5px] leading-none font-medium text-[#DFC98E]"
+                                      title={`${v.wargearName} — ${lang === 'fr' ? wgInfo.descFr : wgInfo.descEn}`}
+                                    >
+                                      <GameSprite spriteId={wgInfo.iconSprite} className="w-2.5 h-2.5 shrink-0" />
+                                      <span className="truncate">
+                                        {settings.wargearMode === 'all' && v.isBestForUnit ? '★ ' : ''}
+                                        {v.wargearName}
                                       </span>
-                                    )}
-                                  </span>
-                                </div>
-                              );
-                            })()}
+                                      {wgInfo.cooldownSec !== null && (
+                                        <span className="font-mono-num text-[9px] text-[#7AD0EB] shrink-0">
+                                          · {wgInfo.cooldownSec}s
+                                        </span>
+                                      )}
+                                    </span>
+                                  );
+                                })()
+                              ) : (
+                                <span className="inline-flex items-center h-[17px] rounded-xs border border-[#262523] bg-[#121213] px-1.5 text-[9.5px] leading-none font-medium text-[#78746C]">
+                                  {lang === 'fr' ? 'Base' : 'Default'}
+                                </span>
+                              )}
+                            </div>
 
-                            <div className="mt-0.5 text-[10.5px] text-[#9A968E] truncate">
-                              <span>{labelArmour(u.armourType, lang, true)}</span>
-                              <span aria-hidden="true" className="mx-1 text-[#4A4844]">·</span>
-                              <span className="inline-flex items-center gap-0.5 font-mono-num">
-                                <GameSprite spriteId="u42" className="w-2.5 h-2.5 opacity-80" />
-                                {v.effectiveArmour}
+                            {/* Band 3: Armour · Shield · Models (flex-aligned baseline) */}
+                            <div className="flex items-center gap-1.5 h-[15px] text-[10.5px] leading-none text-[#9A968E] min-w-0">
+                              <span className="truncate">{labelArmour(u.armourType, lang, true)}</span>
+                              <span aria-hidden="true" className="text-[#4A4844] shrink-0">·</span>
+                              <span className="inline-flex items-center gap-0.5 font-mono-num shrink-0">
+                                <GameSprite spriteId="u42" className="w-2.5 h-2.5 opacity-85 shrink-0" />
+                                <span>{v.effectiveArmour}</span>
                               </span>
-                              <span aria-hidden="true" className="mx-1 text-[#4A4844]">·</span>
-                              <span className="font-mono-num">{v.effectiveModels} {lang === 'fr' ? 'fig.' : 'mod.'}</span>
+                              <span aria-hidden="true" className="text-[#4A4844] shrink-0">·</span>
+                              <span className="font-mono-num shrink-0">
+                                {v.effectiveModels} {lang === 'fr' ? 'fig.' : 'mod.'}
+                              </span>
                             </div>
                           </div>
 
-                          <div className="mt-1 pt-1 border-t border-[#232220] flex items-center justify-between gap-1.5 text-[11px]">
+                          {/* Band 4: Footer — Pop/Cost + Top Usage + Fixed-width Win Rate */}
+                          <div className="mt-1.5 pt-1.5 border-t border-[#232220] flex items-center justify-between gap-2 text-[11px] leading-none">
                             {settings.mode === 'cost' ? (
                               <CostWithIcons variant={v} />
                             ) : (
-                              <span className="inline-flex items-center gap-1 font-mono-num text-[#C5C1B8] truncate">
-                                <GameSprite spriteId="u15" className="w-3 h-3 opacity-90" />
-                                {sum?.popSlots ?? 1}× ({u.pop === 0 ? 'Cmd' : isCommander(u) ? `${u.pop}·Cmd` : u.pop})
+                              <span className="inline-flex items-center gap-1 font-mono-num text-[#C5C1B8] min-w-0 truncate">
+                                <GameSprite spriteId="u15" className="w-3 h-3 opacity-90 shrink-0" />
+                                <span className="truncate">
+                                  {sum?.popSlots ?? 1}× ({u.pop === 0 ? 'Cmd' : isCommander(u) ? `${u.pop}·Cmd` : u.pop})
+                                </span>
                               </span>
                             )}
-                            <span className="flex items-center gap-1 shrink-0">
-                              <span className="text-[10px] text-[#949088] truncate max-w-[66px]">
+                            <span className="inline-flex items-center gap-1.5 shrink-0">
+                              <span className="text-[10px] text-[#949088] truncate max-w-[74px] text-right">
                                 {topUsage}
                               </span>
                               <span
-                                className={`font-mono-num font-bold ${
+                                className={`font-mono-num font-bold w-[34px] text-right tabular-nums ${
                                   wrPct >= 65
                                     ? 'text-[#6CC7E3]'
                                     : wrPct >= 45
