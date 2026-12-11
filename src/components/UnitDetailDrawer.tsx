@@ -30,7 +30,7 @@ import {
   simulateDuel,
 } from '../sim/dow4Sim';
 import type { Dow4Unit, Lang, SimSettings, UnitDuelSummary } from '../types/dow4';
-import { GameSprite, ResourceIcon, RoleIcon, TechEffectIcon, UnitPortrait } from './RoleIcon';
+import { GameSprite, ResourceIcon, RoleIcon, TechIcon, UnitPortrait } from './RoleIcon';
 
 interface UnitDetailDrawerProps {
   lang: Lang;
@@ -945,25 +945,33 @@ export function UnitDetailDrawer({
               {applicableTechs.map((tech) => {
                 const isActive = activeTechIdSet.has(tech.id);
                 return (
-                  <div key={tech.id} className={`py-2 space-y-0.5 ${isActive ? '' : 'opacity-65'}`}>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1.5 font-semibold text-[#ECE7DC] min-w-0">
-                        <span
-                          aria-hidden="true"
-                          className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                            isActive ? 'bg-[#39D98A]' : 'bg-[#5A5750]'
-                          }`}
-                        />
-                        <TechEffectIcon tech={tech} lang={lang} className="w-3.5 h-3.5 shrink-0" />
-                        <span className="truncate">{lang === 'fr' ? tech.nameFr : tech.nameEn}</span>
-                      </span>
-                      <span className="font-mono-num text-[11px] text-[#9E9A92] shrink-0">
-                        {tech.building} · {tech.researchTimeSec}s
-                      </span>
+                  <div key={tech.id} className={`py-2.5 flex items-start gap-2.5 ${isActive ? '' : 'opacity-65'}`}>
+                    <TechIcon
+                      tech={tech}
+                      lang={lang}
+                      className={`w-9 h-9 rounded-xs border mt-0.5 ${
+                        isActive ? 'border-[#39D98A]/50' : 'border-[#32302D] grayscale'
+                      }`}
+                    />
+                    <div className="flex-1 min-w-0 space-y-0.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 font-semibold text-[#ECE7DC] min-w-0">
+                          <span
+                            aria-hidden="true"
+                            className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                              isActive ? 'bg-[#39D98A]' : 'bg-[#5A5750]'
+                            }`}
+                          />
+                          <span className="truncate">{lang === 'fr' ? tech.nameFr : tech.nameEn}</span>
+                        </span>
+                        <span className="font-mono-num text-[11px] text-[#9E9A92] shrink-0">
+                          {tech.building} · {tech.researchTimeSec}s
+                        </span>
+                      </div>
+                      <p className={`text-[11px] leading-snug ${isActive ? 'text-emerald-300/90' : 'text-[#9A968E]'}`}>
+                        {lang === 'fr' ? tech.descFr : tech.descEn}
+                      </p>
                     </div>
-                    <p className={`text-[11px] ${isActive ? 'text-emerald-300/90' : 'text-[#9A968E]'}`}>
-                      {lang === 'fr' ? tech.descFr : tech.descEn}
-                    </p>
                   </div>
                 );
               })}

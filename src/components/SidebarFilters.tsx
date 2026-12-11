@@ -4,7 +4,7 @@ import { FACTIONS } from '../data/dow4Metadata';
 import { FACTION_TECHS } from '../data/dow4Techs';
 import { COPY } from '../data/i18n';
 import type { FactionId, Lang, SimSettings, WargearDisplayMode } from '../types/dow4';
-import { GameSprite, TechEffectIcon } from './RoleIcon';
+import { GameSprite, TechIcon } from './RoleIcon';
 
 interface SidebarFiltersProps {
   lang: Lang;
@@ -258,7 +258,7 @@ export function SidebarFilters({
                       ? `Détail des recherches (${activeCount}/${visibleTechs.length})`
                       : `Research details (${activeCount}/${visibleTechs.length})`}
                   </summary>
-                  <div className="border-t border-[#232220] p-1.5 max-h-56 overflow-y-auto space-y-0.5">
+                  <div className="border-t border-[#232220] p-1.5 max-h-72 overflow-y-auto space-y-1">
                     {visibleTechs.map((tech) => {
                       const disabled = disabledSet.has(tech.id);
                       const fm = FACTIONS[tech.faction];
@@ -267,10 +267,31 @@ export function SidebarFilters({
                         <label
                           key={tech.id}
                           title={`${factionName} · ${tech.building} (${tech.researchTimeSec}s) — ${lang === 'fr' ? tech.descFr : tech.descEn}`}
-                          className={`flex items-center gap-1.5 rounded-xs px-1 py-0.5 text-[10.5px] cursor-pointer hover:bg-[#151517] transition-colors ${
-                            disabled ? 'opacity-55' : ''
+                          className={`flex items-center gap-2 rounded-xs px-1.5 py-1 cursor-pointer transition-colors hover:bg-[#161618] ${
+                            disabled ? 'opacity-50' : ''
                           }`}
                         >
+                          <TechIcon
+                            tech={tech}
+                            lang={lang}
+                            className={`w-8 h-8 rounded-xs border ${
+                              disabled
+                                ? 'border-[#2D2C29] grayscale'
+                                : 'border-[#4A4436]'
+                            }`}
+                          />
+                          <span className="flex-1 min-w-0 leading-tight">
+                            <span
+                              className={`block text-[11px] font-medium ${
+                                disabled ? 'text-[#8C8880] line-through' : 'text-[#ECE7DC]'
+                              }`}
+                            >
+                              {lang === 'fr' ? tech.nameFr : tech.nameEn}
+                            </span>
+                            <span className="block text-[9.5px] text-[#8E8A82] truncate">
+                              {tech.building}
+                            </span>
+                          </span>
                           <input
                             type="checkbox"
                             checked={!disabled}
@@ -281,21 +302,6 @@ export function SidebarFilters({
                               onUpdateSettings({ disabledTechIds: [...prev] });
                             }}
                             className="accent-[#C5AC6B] shrink-0"
-                          />
-                          <img
-                            src={fm.crestPath}
-                            alt={factionName}
-                            title={factionName}
-                            referrerPolicy="no-referrer"
-                            className="w-3.5 h-3.5 object-contain shrink-0"
-                          />
-                          <span className="flex-1 min-w-0 leading-tight font-medium text-[#E6E3DC] truncate">
-                            {lang === 'fr' ? tech.nameFr : tech.nameEn}
-                          </span>
-                          <TechEffectIcon
-                            tech={tech}
-                            lang={lang}
-                            className="w-3.5 h-3.5 opacity-85 shrink-0"
                           />
                         </label>
                       );

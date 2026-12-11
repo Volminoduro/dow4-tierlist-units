@@ -450,6 +450,10 @@ export function getUnitPortraitPath(slug: string): string {
   return `./src/assets/game/units/${slug}.webp`;
 }
 
+export function getTechIconPath(techId: string): string {
+  return `./src/assets/game/techs/${techId}.webp`;
+}
+
 export function getVeterancySprite(level: number): string | null {
   const lvl = Math.max(0, Math.min(10, Math.round(level || 0)));
   return lvl > 0 ? `vet${lvl}` : null;
