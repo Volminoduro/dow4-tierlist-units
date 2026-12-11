@@ -572,45 +572,83 @@ export function UnitDetailDrawer({
                 })}
               </div>
 
-              <div className="pt-2 border-t border-[#232220] grid grid-cols-[auto_1fr] gap-x-2.5 gap-y-1.5 items-baseline">
-                <span className="text-emerald-400 font-semibold whitespace-nowrap">{c.bestMatchups} :</span>
-                <span className="text-[#D4D0C8] leading-snug">
-                  {sum.best.slice(0, 3).map((b, i) => (
-                    <span key={b.id}>
-                      {i > 0 && ', '}
-                      <button
-                        type="button"
-                        onClick={() => onSelectVariant(bestVariantByUnit[b.id] || b.id)}
-                        className="hover:text-[#F0CA73] underline decoration-[#4A4844] cursor-pointer"
-                      >
-                        {unitById[b.id]?.name || b.id}
-                      </button>{' '}
-                      <span className="font-mono-num text-[#949088]">
-                        (+{Math.round(b.margin * 100)}%)
-                      </span>
+              {(() => {
+                const wins = sum.best.filter((b) => b.margin > 0.01).slice(0, 3);
+                const losses = sum.worst.filter((w) => w.margin < -0.01).slice(0, 3);
+                return (
+                  <div className="pt-2 border-t border-[#232220] grid grid-cols-[auto_1fr] gap-x-2.5 gap-y-1.5 items-baseline">
+                    <span className="text-emerald-400 font-semibold whitespace-nowrap">{c.bestMatchups} :</span>
+                    <span className="text-[#D4D0C8] leading-snug">
+                      {wins.length === 0 ? (
+                        <span className="text-[#848078] italic">
+                          {lang === 'fr' ? 'Aucune victoire' : 'No wins'}
+                        </span>
+                      ) : (
+                        wins.map((b, i) => {
+                          const pct = Math.round(b.margin * 100);
+                          return (
+                            <span key={b.id}>
+                              {i > 0 && ', '}
+                              <button
+                                type="button"
+                                onClick={() => onSelectVariant(bestVariantByUnit[b.id] || b.id)}
+                                className="hover:text-[#F0CA73] underline decoration-[#4A4844] cursor-pointer"
+                              >
+                                {unitById[b.id]?.name || b.id}
+                              </button>{' '}
+                              <span
+                                className="font-mono-num font-semibold text-emerald-400"
+                                title={
+                                  lang === 'fr'
+                                    ? `Victoire avec ${pct} % de PV restants`
+                                    : `Victory with ${pct}% HP remaining`
+                                }
+                              >
+                                (+{pct}%)
+                              </span>
+                            </span>
+                          );
+                        })
+                      )}
                     </span>
-                  ))}
-                </span>
 
-                <span className="text-red-400 font-semibold whitespace-nowrap">{c.worstMatchups} :</span>
-                <span className="text-[#D4D0C8] leading-snug">
-                  {sum.worst.slice(0, 3).map((w, i) => (
-                    <span key={w.id}>
-                      {i > 0 && ', '}
-                      <button
-                        type="button"
-                        onClick={() => onSelectVariant(bestVariantByUnit[w.id] || w.id)}
-                        className="hover:text-[#F0CA73] underline decoration-[#4A4844] cursor-pointer"
-                      >
-                        {unitById[w.id]?.name || w.id}
-                      </button>{' '}
-                      <span className="font-mono-num text-[#949088]">
-                        ({Math.round(w.margin * 100)}%)
-                      </span>
+                    <span className="text-red-400 font-semibold whitespace-nowrap">{c.worstMatchups} :</span>
+                    <span className="text-[#D4D0C8] leading-snug">
+                      {losses.length === 0 ? (
+                        <span className="text-[#848078] italic">
+                          {lang === 'fr' ? 'Aucune (invaincue)' : 'None (undefeated)'}
+                        </span>
+                      ) : (
+                        losses.map((w, i) => {
+                          const pct = Math.round(Math.abs(w.margin) * 100);
+                          return (
+                            <span key={w.id}>
+                              {i > 0 && ', '}
+                              <button
+                                type="button"
+                                onClick={() => onSelectVariant(bestVariantByUnit[w.id] || w.id)}
+                                className="hover:text-[#F0CA73] underline decoration-[#4A4844] cursor-pointer"
+                              >
+                                {unitById[w.id]?.name || w.id}
+                              </button>{' '}
+                              <span
+                                className="font-mono-num font-semibold text-red-400"
+                                title={
+                                  lang === 'fr'
+                                    ? `Défaite : l’adversaire survit avec ${pct} % de PV`
+                                    : `Defeat: opponent survives with ${pct}% HP`
+                                }
+                              >
+                                (-{pct}%)
+                              </span>
+                            </span>
+                          );
+                        })
+                      )}
                     </span>
-                  ))}
-                </span>
-              </div>
+                  </div>
+                );
+              })()}
             </div>
           </section>
         )}
