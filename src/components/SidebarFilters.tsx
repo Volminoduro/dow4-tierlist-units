@@ -4,7 +4,7 @@ import { FACTIONS } from '../data/dow4Metadata';
 import { FACTION_TECHS } from '../data/dow4Techs';
 import { COPY } from '../data/i18n';
 import type { FactionId, Lang, SimSettings, WargearDisplayMode } from '../types/dow4';
-import { GameSprite } from './RoleIcon';
+import { GameSprite, TechEffectIcon } from './RoleIcon';
 
 interface SidebarFiltersProps {
   lang: Lang;
@@ -258,15 +258,18 @@ export function SidebarFilters({
                       ? `Détail des recherches (${activeCount}/${visibleTechs.length})`
                       : `Research details (${activeCount}/${visibleTechs.length})`}
                   </summary>
-                  <div className="border-t border-[#232220] p-2 max-h-44 overflow-y-auto space-y-1.5">
+                  <div className="border-t border-[#232220] p-1.5 max-h-56 overflow-y-auto space-y-0.5">
                     {visibleTechs.map((tech) => {
                       const disabled = disabledSet.has(tech.id);
                       const fm = FACTIONS[tech.faction];
+                      const factionName = lang === 'fr' ? fm.nameFr : fm.nameEn;
                       return (
                         <label
                           key={tech.id}
-                          title={`${tech.building} (${tech.researchTimeSec}s) — ${lang === 'fr' ? tech.descFr : tech.descEn}`}
-                          className="flex items-start gap-1.5 text-[10.5px] text-[#C5C1B8] cursor-pointer"
+                          title={`${factionName} · ${tech.building} (${tech.researchTimeSec}s) — ${lang === 'fr' ? tech.descFr : tech.descEn}`}
+                          className={`flex items-center gap-1.5 rounded-xs px-1 py-0.5 text-[10.5px] cursor-pointer hover:bg-[#151517] transition-colors ${
+                            disabled ? 'opacity-55' : ''
+                          }`}
                         >
                           <input
                             type="checkbox"
@@ -277,16 +280,23 @@ export function SidebarFilters({
                               else prev.add(tech.id);
                               onUpdateSettings({ disabledTechIds: [...prev] });
                             }}
-                            className="mt-0.5 accent-[#C5AC6B]"
+                            className="accent-[#C5AC6B] shrink-0"
                           />
-                          <span className="leading-tight min-w-0">
-                            <span className="font-medium text-[#E6E3DC]">
-                              {lang === 'fr' ? tech.nameFr : tech.nameEn}
-                            </span>{' '}
-                            <span className="font-mono-num text-[9.5px]" style={{ color: fm.accent }}>
-                              {fm.shortName}
-                            </span>
+                          <img
+                            src={fm.crestPath}
+                            alt={factionName}
+                            title={factionName}
+                            referrerPolicy="no-referrer"
+                            className="w-3.5 h-3.5 object-contain shrink-0"
+                          />
+                          <span className="flex-1 min-w-0 leading-tight font-medium text-[#E6E3DC] truncate">
+                            {lang === 'fr' ? tech.nameFr : tech.nameEn}
                           </span>
+                          <TechEffectIcon
+                            tech={tech}
+                            lang={lang}
+                            className="w-3.5 h-3.5 opacity-85 shrink-0"
+                          />
                         </label>
                       );
                     })}

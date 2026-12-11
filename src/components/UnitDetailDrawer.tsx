@@ -30,7 +30,7 @@ import {
   simulateDuel,
 } from '../sim/dow4Sim';
 import type { Dow4Unit, Lang, SimSettings, UnitDuelSummary } from '../types/dow4';
-import { GameSprite, ResourceIcon, RoleIcon, UnitPortrait } from './RoleIcon';
+import { GameSprite, ResourceIcon, RoleIcon, TechEffectIcon, UnitPortrait } from './RoleIcon';
 
 interface UnitDetailDrawerProps {
   lang: Lang;
@@ -954,6 +954,7 @@ export function UnitDetailDrawer({
                             isActive ? 'bg-[#39D98A]' : 'bg-[#5A5750]'
                           }`}
                         />
+                        <TechEffectIcon tech={tech} lang={lang} className="w-3.5 h-3.5 shrink-0" />
                         <span className="truncate">{lang === 'fr' ? tech.nameFr : tech.nameEn}</span>
                       </span>
                       <span className="font-mono-num text-[11px] text-[#9E9A92] shrink-0">

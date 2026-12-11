@@ -5,7 +5,7 @@ import {
   UNIT_TYPE_SPRITES,
   getUnitPortraitPath,
 } from '../data/dow4Assets';
-import type { Dow4Unit } from '../types/dow4';
+import type { Dow4Unit, FactionTech, Lang } from '../types/dow4';
 
 interface GameSpriteProps {
   spriteId: string;
@@ -84,4 +84,84 @@ export function ResourceIcon({ kind, alt = '', className = 'w-3.5 h-3.5' }: Reso
       className={`inline-block object-contain shrink-0 ${className}`}
     />
   );
+}
+
+interface TechEffectIconProps {
+  tech: FactionTech;
+  lang?: Lang;
+  className?: string;
+}
+
+/** Affiche l'icône officielle en jeu (ui-sprite / ressource) reflétant l'effet principal d'une recherche */
+export function TechEffectIcon({ tech, lang = 'fr', className = 'w-3.5 h-3.5' }: TechEffectIconProps) {
+  let maxVet = 0;
+  let hasCost = false;
+  let hasPen = false;
+  let hasDefense = false;
+  let hasHp = false;
+  let hasMeleeDps = false;
+  let hasRangedDps = false;
+  let hasCoverDps = false;
+
+  for (const eff of tech.effects) {
+    if (eff.minVetLevel && eff.minVetLevel > maxVet) maxVet = eff.minVetLevel;
+    if ((eff.costMult !== undefined && eff.costMult < 1) || (eff.upkeepMult !== undefined && eff.upkeepMult < 1)) {
+      hasCost = true;
+    }
+    if (eff.penBonus && eff.penBonus > 0) hasPen = true;
+    if (
+      (eff.armBonus && eff.armBonus > 0) ||
+      (eff.invSaveBonus && eff.invSaveBonus > 0) ||
+      (eff.aocMult && eff.aocMult > 1) ||
+      (eff.meleeTakenMult !== undefined && eff.meleeTakenMult < 1) ||
+      (eff.splashTakenMult !== undefined && eff.splashTakenMult < 1)
+    ) {
+      hasDefense = true;
+    }
+    if (
+      (eff.hpMult && eff.hpMult > 1) ||
+      (eff.hpBonus && eff.hpBonus > 0) ||
+      (eff.regenHpSecBonus && eff.regenHpSecBonus > 0)
+    ) {
+      hasHp = true;
+    }
+    if (eff.meleeDpsMult && eff.meleeDpsMult > 1) hasMeleeDps = true;
+    if (eff.rangedDpsMult && eff.rangedDpsMult > 1) hasRangedDps = true;
+    if (eff.coverDpsMult && eff.coverDpsMult > 1) hasCoverDps = true;
+  }
+
+  if (maxVet >= 3) {
+    return <GameSprite spriteId="vet3" title={lang === 'fr' ? 'Vétérance de départ (XP)' : 'Starting Veterancy (XP)'} className={className} />;
+  }
+  if (maxVet >= 1) {
+    return <GameSprite spriteId="vet1" title={lang === 'fr' ? 'Vétérance de départ (XP)' : 'Starting Veterancy (XP)'} className={className} />;
+  }
+  if (hasCost) {
+    return (
+      <ResourceIcon
+        kind="req"
+        alt={lang === 'fr' ? 'Réduction de coût / entretien' : 'Cost / upkeep reduction'}
+        className={className}
+      />
+    );
+  }
+  if (hasPen) {
+    return <GameSprite spriteId="u1" title={lang === 'fr' ? 'Pénétration d’armure (PA)' : 'Armour Penetration (AP)'} className={className} />;
+  }
+  if (hasDefense) {
+    return <GameSprite spriteId="u42" title={lang === 'fr' ? 'Armure / Défense' : 'Armour / Defense'} className={className} />;
+  }
+  if (hasHp) {
+    return <GameSprite spriteId="u46" title={lang === 'fr' ? 'Points de vie / Régénération' : 'Hit points / Regeneration'} className={className} />;
+  }
+  if (hasCoverDps) {
+    return <GameSprite spriteId="u30" title={lang === 'fr' ? 'Dégâts sous couvert' : 'Cover damage'} className={className} />;
+  }
+  if (hasMeleeDps && !hasRangedDps) {
+    return <GameSprite spriteId="u50" title={lang === 'fr' ? 'Dégâts de mêlée' : 'Melee damage'} className={className} />;
+  }
+  if (hasRangedDps && !hasMeleeDps) {
+    return <GameSprite spriteId="u51" title={lang === 'fr' ? 'Dégâts à distance' : 'Ranged damage'} className={className} />;
+  }
+  return <GameSprite spriteId="u6" title={lang === 'fr' ? 'Dégâts globaux' : 'All weapon damage'} className={className} />;
 }
