@@ -721,18 +721,18 @@ export function CompositionsView({
                           data-unit-trigger="true"
                           onClick={() => onSelectVariant(makeVariantId(u.id, wgIdx))}
                           title={`${u.name}${wg ? ` (${wg.name})` : ''} ×${slot.count}`}
-                          className="group w-[90px] rounded-sm border border-[#2E3545] bg-[#0B0E14] p-1.5 text-left hover:border-[#C99B3B] transition-colors cursor-pointer"
+                          className="group flex flex-col w-[84px] rounded-sm border border-[#2E3545] bg-[#0B0E14] p-1.5 text-left hover:border-[#C99B3B] transition-colors cursor-pointer"
                         >
-                          <div className="relative">
+                          <div className="relative w-full aspect-[3/5] overflow-hidden rounded-xs border border-[#272D38] bg-[#090B0E]">
                             <UnitPortrait
                               unit={u}
-                              className="w-full h-16 rounded-xs border border-[#272D38]"
+                              className="w-full h-full"
                             />
                             <span className="absolute bottom-0.5 right-0.5 rounded-xs bg-[#090B0E]/90 border border-[#C99B3B]/60 px-1 font-mono-num text-[11px] font-bold text-[#F0CA73]">
                               ×{slot.count}
                             </span>
                             {wgInfo && (
-                              <span className="absolute top-0.5 left-0.5 rounded-xs bg-[#090B0E]/90 border border-[#4D3F27] p-0.5">
+                              <span className="absolute top-0.5 left-0.5 inline-flex items-center justify-center rounded-xs bg-[#090B0E]/90 border border-[#4D3F27] p-0.5">
                                 <GameSprite spriteId={wgInfo.iconSprite} className="w-3 h-3" />
                               </span>
                             )}
@@ -869,7 +869,7 @@ export function CompositionsView({
                     className="w-full flex items-center justify-between gap-2 text-left hover:text-[#F0CA73] cursor-pointer"
                   >
                     <span className="flex items-center gap-2 min-w-0">
-                      <UnitPortrait unit={u} className="w-5 h-7 rounded-xs border border-[#2F3643]" />
+                      <UnitPortrait unit={u} className="w-5 h-8 rounded-xs border border-[#2F3643]" />
                       <span className="truncate text-stone-200">{u.name}</span>
                     </span>
                     <span className="font-mono-num text-[11px] text-stone-400 shrink-0">

@@ -358,7 +358,7 @@ export function ArmyBattleView({
                   className={`flex flex-wrap items-center justify-between gap-2 rounded-sm border ${borderAccent} bg-[#141822] px-2.5 py-1.5 text-xs`}
                 >
                   <div className="flex items-center gap-2 min-w-0 flex-1">
-                    <UnitPortrait unit={u} className="w-6 h-8 rounded-xs border border-[#2F3643]" />
+                    <UnitPortrait unit={u} className="w-6 h-10 rounded-xs border border-[#2F3643]" />
                     <div className="min-w-0 flex-1">
                       <div className="font-medium text-stone-100 truncate">
                         {u.name}{' '}
@@ -447,7 +447,7 @@ export function ArmyBattleView({
             </div>
           </div>
 
-          <div className="grid grid-cols-4 sm:grid-cols-5 gap-1.5 max-h-[260px] overflow-y-auto pr-1">
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(78px,1fr))] gap-1.5 max-h-[340px] overflow-y-auto pr-1">
             {factionUnits.map((u) => {
               const bestVid = settings.wargearMode === 'base' ? u.id : bestVariantByUnit[u.id] || u.id;
               const sum = summaries[bestVid] || summaries[u.id];
@@ -469,14 +469,14 @@ export function ArmyBattleView({
                     }
                   }}
                   title={`${u.name} · ${u.pop === 0 ? 'Cmd' : `${u.pop} pop`} · Tier ${sum?.tier || '?'}`}
-                  className={`group relative rounded-xs border p-1 text-left transition-all cursor-pointer ${
+                  className={`group relative flex flex-col min-w-0 rounded-xs border p-1 text-left transition-all cursor-pointer ${
                     cnt > 0
                       ? 'border-[#C99B3B] bg-[#1C1A12]'
                       : 'border-[#272D38] bg-[#0C0F16] hover:border-[#6B562E]'
                   }`}
                 >
-                  <div className="relative">
-                    <UnitPortrait unit={u} className="w-full h-12 rounded-xs" />
+                  <div className="relative w-full aspect-[3/5] overflow-hidden rounded-xs border border-[#242934] bg-[#090B0E]">
+                    <UnitPortrait unit={u} className="w-full h-full" />
                     <span
                       className={`absolute top-0.5 right-0.5 rounded-xs border border-black/70 bg-[#090B0E]/92 px-1 font-display text-[10px] font-extrabold leading-tight ${ts.text}`}
                     >
@@ -488,7 +488,7 @@ export function ArmyBattleView({
                       </span>
                     )}
                   </div>
-                  <div className="mt-1 text-[9px] font-medium text-stone-200 truncate group-hover:whitespace-normal group-hover:leading-tight">
+                  <div className="mt-1 text-[10px] leading-tight font-medium text-stone-200 truncate group-hover:text-[#F0CA73]">
                     {u.name}
                   </div>
                   <div className="font-mono-num text-[9px] text-stone-500">
@@ -785,7 +785,7 @@ export function ArmyBattleView({
                       <div key={makeVariantId(rep.unitId, rep.wargearIdx)} className="py-2 space-y-1">
                         <div className="flex items-center justify-between gap-2">
                           <span className="flex items-center gap-2 min-w-0">
-                            <UnitPortrait unit={u} className="w-5 h-7 rounded-xs border border-[#2F3643]" />
+                            <UnitPortrait unit={u} className="w-5 h-8 rounded-xs border border-[#2F3643]" />
                             <span className="font-medium text-stone-100 truncate">
                               ×{rep.initialCount} {u.name}
                               {wg ? <span className="text-[#F0CA73] ml-1 text-[10px]">({wg.name})</span> : null}
