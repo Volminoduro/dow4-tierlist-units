@@ -213,6 +213,22 @@ export interface FactionTechEffect {
   rangedDpsMult?: number;
   meleeDpsMult?: number;
   regenHpSecBonus?: number;
+  /** Bonus de pénétration d'armure (ex. Monster Hunterz +4 PA) */
+  penBonus?: number;
+  /** Multiplicateur de dégâts de mêlée subis (ex. Not One Backwards Step ×0.85) */
+  meleeTakenMult?: number;
+  /** Multiplicateur de dégâts de zone/blast subis (ex. Superior Necrodermis ×0.75) */
+  splashTakenMult?: number;
+  /** Multiplicateur de dégâts infligés sous couvert (ex. Bulwark Imperative ×1.25) */
+  coverDpsMult?: number;
+  /** Multiplicateur d'Armure du Mépris (ex. Burning Hatred ×1.5) */
+  aocMult?: number;
+  /** Multiplicateur du coût de production de base (ex. Beast Snagga Teef / Extra Teef ×0.75) */
+  costMult?: number;
+  /** Multiplicateur du coût d'entretien (ex. Autosermon of Deployment ×0.8) */
+  upkeepMult?: number;
+  /** Niveau de vétérance minimum dès la production (ex. Armoured Wrath, Undying Legions, Enhanced Bionics) */
+  minVetLevel?: number;
 }
 
 export interface FactionTech {
@@ -237,6 +253,14 @@ export interface ResolvedTechMods {
   rangedDpsMult: number;
   meleeDpsMult: number;
   regenHpSecBonus: number;
+  penBonus: number;
+  meleeTakenMult: number;
+  splashTakenMult: number;
+  coverDpsMult: number;
+  aocMult: number;
+  costMult: number;
+  upkeepMult: number;
+  minVetLevel: number;
   appliedTechIds: string[];
 }
 

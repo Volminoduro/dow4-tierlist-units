@@ -37,6 +37,7 @@ interface CompositionsViewProps {
   summaries: Record<string, UnitDuelSummary>;
   bestVariantByUnit: Record<string, string>;
   settings: SimSettings;
+  onUpdateSettings: (patch: Partial<SimSettings>) => void;
   onSelectVariant: (variantId: string) => void;
   onLaunchArmyBattle: (compA: ArmyComposition, compB: ArmyComposition) => void;
 }
@@ -86,6 +87,7 @@ export function CompositionsView({
   summaries,
   bestVariantByUnit,
   settings,
+  onUpdateSettings,
   onSelectVariant,
   onLaunchArmyBattle,
 }: CompositionsViewProps) {
@@ -483,6 +485,34 @@ export function CompositionsView({
             />
             <span>{lang === 'fr' ? 'Meilleur équipement' : 'Best Wargear'}</span>
           </label>
+
+          <div className="flex items-center gap-2">
+            <span className="text-stone-400">{lang === 'fr' ? 'Techs :' : 'Techs:'}</span>
+            <div className="dow-subpanel flex gap-1 p-1 rounded-sm">
+              <button
+                type="button"
+                onClick={() => onUpdateSettings({ useFactionTechs: false })}
+                className={`px-2 py-0.5 rounded-sm font-medium cursor-pointer ${
+                  !settings.useFactionTechs
+                    ? 'bg-gradient-to-b from-[#DFB763] to-[#A67E32] text-[#090B0E] font-semibold'
+                    : 'text-stone-400 hover:text-stone-100'
+                }`}
+              >
+                {lang === 'fr' ? 'Aucune' : 'None'}
+              </button>
+              <button
+                type="button"
+                onClick={() => onUpdateSettings({ useFactionTechs: true, disabledTechIds: [] })}
+                className={`px-2 py-0.5 rounded-sm font-medium cursor-pointer ${
+                  settings.useFactionTechs
+                    ? 'bg-gradient-to-b from-[#DFB763] to-[#A67E32] text-[#090B0E] font-semibold'
+                    : 'text-stone-400 hover:text-stone-100'
+                }`}
+              >
+                {lang === 'fr' ? 'Techs max' : 'Max Techs'}
+              </button>
+            </div>
+          </div>
         </div>
 
         {frame === 'budget' && (

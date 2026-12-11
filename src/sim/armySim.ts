@@ -264,7 +264,7 @@ function buildFormations(
     const validWgIdx = wgIdx >= 0 && wgIdx < u.wargear.length ? wgIdx : -1;
     const eff = getEffectiveUnitProfile(u, settings, validWgIdx);
     const unitCost = computeEffectiveCost(u, settings, validWgIdx);
-    const aoc = settings.useFactionPassives && u.aoc > 0 ? u.aoc * 0.65 * slot.count : 0;
+    const aoc = settings.useFactionPassives && u.aoc > 0 ? u.aoc * 0.65 * eff.techMods.aocMult * slot.count : 0;
     const baseHp = eff.hp * slot.count + aoc;
     const hpPerModel = eff.hp / Math.max(1, eff.models);
     const isBackline = eff.rangedDps > eff.meleeDps * 1.15 && eff.range >= 35;

@@ -364,6 +364,7 @@ export default function App() {
             summaries={summaries}
             bestVariantByUnit={bestVariantByUnit}
             settings={settings}
+            onUpdateSettings={updateSettings}
             onSelectVariant={handleToggleSelectVariant}
             onLaunchArmyBattle={handleLaunchArmyBattle}
           />

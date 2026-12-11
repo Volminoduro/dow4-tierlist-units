@@ -191,6 +191,113 @@ export function SidebarFilters({
         </div>
       </section>
 
+      {/* Technologies (Aucune vs Techs max) */}
+      <section className="dow-panel rounded-xs p-3">
+        {(() => {
+          const visibleTechs = FACTION_TECHS.filter(
+            (t) => selectedFaction === 'all' || t.faction === selectedFaction
+          );
+          const disabledSet = new Set(settings.disabledTechIds || []);
+          const activeCount = settings.useFactionTechs
+            ? visibleTechs.filter((t) => !disabledSet.has(t.id)).length
+            : 0;
+          return (
+            <>
+              <div className="flex items-center justify-between gap-2 mb-2 pb-1.5 border-b border-[#272624]">
+                <h2 className="font-display text-xs font-bold tracking-wider text-[#C5AC6B] uppercase">
+                  {lang === 'fr' ? 'Technologies' : 'Technologies'}
+                </h2>
+                <span
+                  className={`font-mono-num text-[10.5px] font-semibold ${
+                    settings.useFactionTechs ? 'text-[#39D98A]' : 'text-[#78746C]'
+                  }`}
+                >
+                  {activeCount}/{visibleTechs.length}
+                </span>
+              </div>
+
+              <div className="dow-subpanel grid grid-cols-2 gap-1 p-0.5 rounded-xs">
+                <button
+                  type="button"
+                  onClick={() => onUpdateSettings({ useFactionTechs: false })}
+                  className={`px-2 py-1 text-[11px] font-semibold rounded-xs transition-colors whitespace-nowrap cursor-pointer ${
+                    !settings.useFactionTechs
+                      ? 'dow-pill-active'
+                      : 'border border-transparent text-[#9D9990] hover:text-[#ECE7DC]'
+                  }`}
+                >
+                  {lang === 'fr' ? 'Aucune' : 'None'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onUpdateSettings({ useFactionTechs: true, disabledTechIds: [] })}
+                  className={`px-2 py-1 text-[11px] font-semibold rounded-xs transition-colors whitespace-nowrap cursor-pointer ${
+                    settings.useFactionTechs
+                      ? 'dow-pill-active'
+                      : 'border border-transparent text-[#9D9990] hover:text-[#ECE7DC]'
+                  }`}
+                >
+                  {lang === 'fr' ? 'Techs max' : 'Max Techs'}
+                </button>
+              </div>
+
+              <p className="mt-1.5 text-[10.5px] leading-snug text-[#949088]">
+                {settings.useFactionTechs
+                  ? lang === 'fr'
+                    ? 'Toutes les recherches de combat actives (0 coût) : +PV, +armure, +DPS, +PA, −coût, XP départ.'
+                    : 'All combat researches active (0 cost): +HP, +armour, +DPS, +AP, −cost, starting XP.'
+                  : lang === 'fr'
+                    ? 'Aucune recherche de bâtiment appliquée (escouades sans techno).'
+                    : 'No building research applied (base/wargear stats only).'}
+              </p>
+
+              {settings.useFactionTechs && (
+                <details className="mt-2 rounded-xs border border-[#2C2A27] bg-[#09090A]">
+                  <summary className="px-2 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-[#C5AC6B] cursor-pointer select-none hover:text-[#EFE7D4]">
+                    {lang === 'fr'
+                      ? `Détail des recherches (${activeCount}/${visibleTechs.length})`
+                      : `Research details (${activeCount}/${visibleTechs.length})`}
+                  </summary>
+                  <div className="border-t border-[#232220] p-2 max-h-44 overflow-y-auto space-y-1.5">
+                    {visibleTechs.map((tech) => {
+                      const disabled = disabledSet.has(tech.id);
+                      const fm = FACTIONS[tech.faction];
+                      return (
+                        <label
+                          key={tech.id}
+                          title={`${tech.building} (${tech.researchTimeSec}s) — ${lang === 'fr' ? tech.descFr : tech.descEn}`}
+                          className="flex items-start gap-1.5 text-[10.5px] text-[#C5C1B8] cursor-pointer"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={!disabled}
+                            onChange={(e) => {
+                              const prev = new Set(settings.disabledTechIds || []);
+                              if (e.target.checked) prev.delete(tech.id);
+                              else prev.add(tech.id);
+                              onUpdateSettings({ disabledTechIds: [...prev] });
+                            }}
+                            className="mt-0.5 accent-[#C5AC6B]"
+                          />
+                          <span className="leading-tight min-w-0">
+                            <span className="font-medium text-[#E6E3DC]">
+                              {lang === 'fr' ? tech.nameFr : tech.nameEn}
+                            </span>{' '}
+                            <span className="font-mono-num text-[9.5px]" style={{ color: fm.accent }}>
+                              {fm.shortName}
+                            </span>
+                          </span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </details>
+              )}
+            </>
+          );
+        })()}
+      </section>
+
       {/* Advanced Settings */}
       <details className="group dow-panel rounded-xs">
         <summary className="flex items-center justify-between px-3 py-2.5 text-xs font-semibold tracking-wider uppercase text-[#CBC6BC] cursor-pointer select-none hover:text-[#E8DFC5]">
@@ -329,58 +436,7 @@ export function SidebarFilters({
               />
               <span>{c.necronPopFallbackLabel}</span>
             </label>
-            <label className="flex items-center gap-2 text-[#C5C1B8] cursor-pointer">
-              <input
-                type="checkbox"
-                checked={settings.useFactionTechs}
-                onChange={(e) => onUpdateSettings({ useFactionTechs: e.target.checked })}
-                className="accent-[#C5AC6B]"
-              />
-              <span>{c.useFactionTechsLabel}</span>
-            </label>
           </div>
-
-          {settings.useFactionTechs && (
-            <div className="rounded-xs border border-[#2C2A27] bg-[#09090A] p-2 space-y-1.5">
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-[#C5AC6B]">
-                {lang === 'fr'
-                  ? 'Recherches actives (0 coût)'
-                  : 'Active research techs (0 cost)'}
-              </div>
-              <div className="max-h-36 overflow-y-auto space-y-1 pr-1">
-                {FACTION_TECHS.filter(
-                  (t) => selectedFaction === 'all' || t.faction === selectedFaction
-                ).map((tech) => {
-                  const disabled = (settings.disabledTechIds || []).includes(tech.id);
-                  return (
-                    <label
-                      key={tech.id}
-                      title={lang === 'fr' ? tech.descFr : tech.descEn}
-                      className="flex items-start gap-1.5 text-[11px] text-[#C5C1B8] cursor-pointer"
-                    >
-                      <input
-                        type="checkbox"
-                        checked={!disabled}
-                        onChange={(e) => {
-                          const prev = new Set(settings.disabledTechIds || []);
-                          if (e.target.checked) prev.delete(tech.id);
-                          else prev.add(tech.id);
-                          onUpdateSettings({ disabledTechIds: [...prev] });
-                        }}
-                        className="mt-0.5 accent-[#C5AC6B]"
-                      />
-                      <span className="leading-tight">
-                        <span className="font-medium text-[#E6E3DC]">
-                          {lang === 'fr' ? tech.nameFr : tech.nameEn}
-                        </span>{' '}
-                        <span className="text-[#78746C]">({FACTIONS[tech.faction].shortName})</span>
-                      </span>
-                    </label>
-                  );
-                })}
-              </div>
-            </div>
-          )}
 
           <button
             type="button"

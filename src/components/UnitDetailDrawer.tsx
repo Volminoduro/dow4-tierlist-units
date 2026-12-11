@@ -9,7 +9,7 @@ import {
   labelArmour,
   labelRole,
 } from '../data/dow4Metadata';
-import { FACTION_TECHS } from '../data/dow4Techs';
+import { getApplicableUnitTechs } from '../data/dow4Techs';
 import {
   formatWargearDeltas,
   getWargearColumns,
@@ -136,7 +136,8 @@ export function UnitDetailDrawer({
   const baseCost = computeBaseCost(unit, settings, activeWargearIdx);
   const ehp = computeEffectiveHp(unit, settings, activeWargearIdx);
   const bestForThisUnit = bestVariantByUnit[unit.id] || unit.id;
-  const appliedTechs = FACTION_TECHS.filter((t) => eff.techMods.appliedTechIds.includes(t.id));
+  const applicableTechs = getApplicableUnitTechs(unit);
+  const activeTechIdSet = new Set(eff.techMods.appliedTechIds);
   const wargearCols = getWargearColumns(unit);
   const inspectedIdx =
     inspectedWg && inspectedWg.unitId === unit.id && inspectedWg.idx < unit.wargear.length
@@ -915,28 +916,56 @@ export function UnitDetailDrawer({
           </section>
         )}
 
-        {/* Active Faction Research Techs affecting this unit */}
-        {appliedTechs.length > 0 && (
+        {/* Faction Research Techs affecting this unit (always visible with Active/Inactive state) */}
+        {applicableTechs.length > 0 && (
           <section className="space-y-2">
-            <h3 className="font-display text-sm font-bold tracking-wider uppercase text-[#C5AC6B]">
-              {lang === 'fr' ? 'Technologies de faction actives' : 'Active Faction Research'}
-            </h3>
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-display text-sm font-bold tracking-wider uppercase text-[#C5AC6B]">
+                {lang === 'fr'
+                  ? `Technologies de faction (${applicableTechs.length})`
+                  : `Faction Research (${applicableTechs.length})`}
+              </h3>
+              <span
+                className={`rounded-xs border px-1.5 py-0.5 text-[10px] font-semibold ${
+                  activeTechIdSet.size > 0
+                    ? 'border-[#39D98A]/40 bg-[#10241A] text-[#7BE8B2]'
+                    : 'border-[#34322F] bg-[#161617] text-[#8E8A82]'
+                }`}
+              >
+                {activeTechIdSet.size > 0
+                  ? lang === 'fr'
+                    ? `${activeTechIdSet.size}/${applicableTechs.length} actives`
+                    : `${activeTechIdSet.size}/${applicableTechs.length} active`
+                  : lang === 'fr'
+                    ? 'Inactives (Aucune)'
+                    : 'Inactive (None)'}
+              </span>
+            </div>
             <div className="divide-y divide-[#232220] rounded-xs border border-[#2B2A28] bg-[#141415] px-3">
-              {appliedTechs.map((tech) => (
-                <div key={tech.id} className="py-2 space-y-0.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold text-[#ECE7DC]">
-                      {lang === 'fr' ? tech.nameFr : tech.nameEn}
-                    </span>
-                    <span className="font-mono-num text-[11px] text-[#9E9A92] shrink-0">
-                      {tech.building} · {tech.researchTimeSec}s
-                    </span>
+              {applicableTechs.map((tech) => {
+                const isActive = activeTechIdSet.has(tech.id);
+                return (
+                  <div key={tech.id} className={`py-2 space-y-0.5 ${isActive ? '' : 'opacity-65'}`}>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 font-semibold text-[#ECE7DC] min-w-0">
+                        <span
+                          aria-hidden="true"
+                          className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                            isActive ? 'bg-[#39D98A]' : 'bg-[#5A5750]'
+                          }`}
+                        />
+                        <span className="truncate">{lang === 'fr' ? tech.nameFr : tech.nameEn}</span>
+                      </span>
+                      <span className="font-mono-num text-[11px] text-[#9E9A92] shrink-0">
+                        {tech.building} · {tech.researchTimeSec}s
+                      </span>
+                    </div>
+                    <p className={`text-[11px] ${isActive ? 'text-emerald-300/90' : 'text-[#9A968E]'}`}>
+                      {lang === 'fr' ? tech.descFr : tech.descEn}
+                    </p>
                   </div>
-                  <p className="text-[11px] text-emerald-300/90">
-                    {lang === 'fr' ? tech.descFr : tech.descEn}
-                  </p>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </section>
         )}

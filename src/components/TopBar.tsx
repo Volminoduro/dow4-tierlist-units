@@ -1,4 +1,5 @@
 import { getVeterancySprite } from '../data/dow4Assets';
+import { FACTION_TECHS } from '../data/dow4Techs';
 import { COPY } from '../data/i18n';
 import type { Lang, SimSettings } from '../types/dow4';
 import { GameSprite } from './RoleIcon';
@@ -116,7 +117,11 @@ export function TopBar({ activeTab, onSelectTab, lang, onToggleLang, settings }:
             {settings.useFactionTechs && (
               <>
                 <span className="text-[#4B4944]">·</span>
-                <span className="text-[#39D98A] font-semibold">TECHS</span>
+                <span className="text-[#39D98A] font-semibold">
+                  {(settings.disabledTechIds?.length ?? 0) === 0
+                    ? 'TECHS MAX'
+                    : `TECHS ${FACTION_TECHS.length - settings.disabledTechIds.length}/${FACTION_TECHS.length}`}
+                </span>
               </>
             )}
           </button>

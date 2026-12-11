@@ -133,7 +133,8 @@ export function getEffectiveUnitProfile(
 ): EffectiveUnitProfile {
   const wg = wargearIdx >= 0 && wargearIdx < u.wargear.length ? u.wargear[wargearIdx] : null;
   const tech = getUnitTechMods(u, s);
-  const vet = getVeterancyMods(u, vetOverride ?? s.veterancyLevel);
+  const effectiveVetLevel = Math.max(vetOverride ?? s.veterancyLevel, tech.minVetLevel);
+  const vet = getVeterancyMods(u, effectiveVetLevel);
   const combinedMods: ResolvedTechMods =
     vet.dpsMult === 1
       ? tech
@@ -168,6 +169,10 @@ export function getEffectiveUnitProfile(
   rangedDps *= combinedMods.rangedDpsMult;
   meleeDps *= combinedMods.meleeDpsMult;
 
+  const baseReq = Math.round(u.req * tech.costMult);
+  const basePow = Math.round(u.pow * tech.costMult);
+  const baseDom = Math.round(u.dom * tech.costMult);
+
   return {
     models,
     hp,
@@ -176,9 +181,9 @@ export function getEffectiveUnitProfile(
     range,
     rangedDps,
     meleeDps,
-    req: u.req + (wg ? wg.req : 0),
-    pow: u.pow + (wg ? wg.pow : 0),
-    dom: u.dom + (wg ? wg.dom : 0),
+    req: baseReq + (wg ? wg.req : 0),
+    pow: basePow + (wg ? wg.pow : 0),
+    dom: baseDom + (wg ? wg.dom : 0),
     regenHpSec: u.regenHpSec + tech.regenHpSecBonus,
     techMods: combinedMods,
   };
@@ -205,16 +210,18 @@ export function buildUnitVariant(u: Dow4Unit, s: SimSettings, wargearIdx = -1): 
 
 export function computeBaseCost(u: Dow4Unit, s: SimSettings, wargearIdx = -1): number {
   const wg = wargearIdx >= 0 && wargearIdx < u.wargear.length ? u.wargear[wargearIdx] : null;
-  const req = u.req + (wg ? wg.req : 0);
-  const pow = u.pow + (wg ? wg.pow : 0);
-  const dom = u.dom + (wg ? wg.dom : 0);
+  const tech = getUnitTechMods(u, s);
+  const req = Math.round(u.req * tech.costMult) + (wg ? wg.req : 0);
+  const pow = Math.round(u.pow * tech.costMult) + (wg ? wg.pow : 0);
+  const dom = Math.round(u.dom * tech.costMult) + (wg ? wg.dom : 0);
   return req + pow * s.powerWeight + dom * s.dominionWeight;
 }
 
 export function computeEffectiveCost(u: Dow4Unit, s: SimSettings, wargearIdx = -1): number {
   let cost = computeBaseCost(u, s, wargearIdx);
   if (s.upkeepMinutes > 0 && u.upkeep > 0) {
-    const upkeepPerMin = u.faction === 'necrons' ? u.upkeep * s.dominionWeight : u.upkeep;
+    const tech = getUnitTechMods(u, s);
+    const upkeepPerMin = (u.faction === 'necrons' ? u.upkeep * s.dominionWeight : u.upkeep) * tech.upkeepMult;
     cost += upkeepPerMin * s.upkeepMinutes;
   }
   if (s.includeReinforce && u.reinforceCost > 0 && u.models > 1) {
@@ -231,7 +238,7 @@ export function computeEffectiveCost(u: Dow4Unit, s: SimSettings, wargearIdx = -
 
 export function computeEffectiveHp(u: Dow4Unit, s: SimSettings, wargearIdx = -1): number {
   const eff = getEffectiveUnitProfile(u, s, wargearIdx);
-  const aocBonus = s.useFactionPassives && u.aoc > 0 ? u.aoc * 0.65 : 0;
+  const aocBonus = s.useFactionPassives && u.aoc > 0 ? u.aoc * 0.65 * eff.techMods.aocMult : 0;
   const regenBonus = s.useFactionPassives && u.regenModelSec && eff.models > 1 ? (eff.hp / eff.models) * 1.5 : 0;
   const invFactor = 1 / Math.max(0.15, Math.min(1 - eff.invSave, 1 - eff.armour * 0.055));
   const meleeMult = u.meleeSpecialist ? 1.15 : 1;
@@ -281,7 +288,8 @@ export function squadDpsVs(
   aliveEnemyModels = def.models,
   defArmourDebuff = 0,
   atkTech: ResolvedTechMods = EMPTY_TECH_MODS,
-  defTech: ResolvedTechMods = EMPTY_TECH_MODS
+  defTech: ResolvedTechMods = EMPTY_TECH_MODS,
+  atkInCover = false
 ): number {
   const defWg = defWargearIdx >= 0 && defWargearIdx < def.wargear.length ? def.wargear[defWargearIdx] : null;
   const defArmour = Math.max(
@@ -290,6 +298,8 @@ export function squadDpsVs(
   );
   const defInvSave = Math.max(0, Math.min(0.9, def.invSave + defTech.invSaveBonus));
   const atkWg = atkWargearIdx >= 0 && atkWargearIdx < atk.wargear.length ? atk.wargear[atkWargearIdx] : null;
+  const atkCoverBonus = atkInCover && !inMelee ? atkTech.coverDpsMult : 1;
+  const gridArmourIdx = Math.max(0, defArmour - atkTech.penBonus);
 
   let total = 0;
 
@@ -302,29 +312,41 @@ export function squadDpsVs(
     const effRange = atkWg.rangedByArmour && atk.range <= MELEE_RANGE ? 35 : Math.max(MELEE_RANGE, atk.range);
 
     if (rGrid && dist <= effRange && (!inMelee || !hasMeleeGrid)) {
-      let base = (rGrid[defArmour] ?? 0) * atkTech.rangedDpsMult;
+      let base = (rGrid[gridArmourIdx] ?? 0) * atkTech.rangedDpsMult * atkCoverBonus;
       if (atkMoving && !inMelee) base *= 0.7;
       if (defInvSave > 0) {
-        const approxSaveFactor = Math.min(1, (1 - defInvSave) / Math.max(0.1, 1 - Math.max(0, defArmour - 3) * 0.08));
+        const approxSaveFactor = Math.min(
+          1,
+          (1 - defInvSave) / Math.max(0.1, 1 - Math.max(0, gridArmourIdx - 3) * 0.08)
+        );
         base *= Math.min(1, approxSaveFactor);
       }
       if (defInCover && !inMelee) base *= 0.65;
+      let isSplashWg = false;
       if (aliveEnemyModels > 1) {
         if (isSquadSizeWargear(atkWg)) {
-          base *= computeBaseRangedSplashMult(atk, aliveEnemyModels);
+          const sm = computeBaseRangedSplashMult(atk, aliveEnemyModels);
+          base *= sm;
+          if (sm > 1.05) isSplashWg = true;
         } else if (/(flamer|burna|skorcha)/i.test(atkWg.name)) {
           base *= Math.min(5, 1 + (aliveEnemyModels - 1) * 0.45);
+          isSplashWg = true;
         } else if (/(killkannon|belleros|plasma culverin|thump gun|rokkit|missile|grenade|stikkbomb)/i.test(atkWg.name)) {
           base *= 1 + Math.min(1.4, (aliveEnemyModels - 1) * 0.16);
+          isSplashWg = true;
         }
       }
+      if (isSplashWg) base *= defTech.splashTakenMult;
       total += base;
     }
     if (inMelee && hasMeleeGrid && mGrid) {
-      let base = (mGrid[defArmour] ?? 0) * atkTech.meleeDpsMult;
+      let base = (mGrid[gridArmourIdx] ?? 0) * atkTech.meleeDpsMult * defTech.meleeTakenMult;
       if (def.meleeSpecialist) base *= 0.7;
       if (defInvSave > 0) {
-        const approxSaveFactor = Math.min(1, (1 - defInvSave) / Math.max(0.1, 1 - Math.max(0, defArmour - 4) * 0.08));
+        const approxSaveFactor = Math.min(
+          1,
+          (1 - defInvSave) / Math.max(0.1, 1 - Math.max(0, gridArmourIdx - 4) * 0.08)
+        );
         base *= Math.min(1, approxSaveFactor);
       }
       total += base;
@@ -355,17 +377,19 @@ export function squadDpsVs(
     if (!isMeleeWep && inMelee && hasMeleeWeapon) continue;
     if (!isMeleeWep && dist > Math.max(MELEE_RANGE, w.range)) continue;
 
-    const armourMult = Math.max(0, 1 - Math.max(0, defArmour - Math.max(0, w.pen)) * 0.08);
-    const meleeMod = isMeleeWep && def.meleeSpecialist ? 0.7 : 1;
+    const effPen = Math.max(0, w.pen + atkTech.penBonus);
+    const armourMult = Math.max(0, 1 - Math.max(0, defArmour - effPen) * 0.08);
+    const meleeMod = isMeleeWep ? (def.meleeSpecialist ? 0.7 : 1) * defTech.meleeTakenMult : 1;
     const sustainedFactor = Math.max(0.1, meleeMod * Math.min(armourMult, 1 - defInvSave));
     const targetEff = w.mults[def.armourType] ?? 1;
     const hitChance = w.hitChance ? w.hitChance[def.size] : 1;
     const movMult = atkMoving && !inMelee ? w.movingMult : 1;
     const coverMult = !isMeleeWep && defInCover && !inMelee ? (w.hasBlast ? 0.5 : 0.65) : 1;
-    const techMult = isMeleeWep ? atkTech.meleeDpsMult : atkTech.rangedDpsMult;
+    const techMult = (isMeleeWep ? atkTech.meleeDpsMult : atkTech.rangedDpsMult) * atkCoverBonus;
 
     // Mise à l'échelle zone / explosion contre escouades multi-figurines
     let splashMult = 1;
+    const isAreaWeapon = Boolean(w.perModelHit || w.hasBlast);
     if (w.perModelHit && aliveEnemyModels > 1) {
       const cov = Math.min(0.65, Math.max(0.2, w.splashRadius / 40));
       splashMult = Math.min(7, 1 + (aliveEnemyModels - 1) * cov);
@@ -373,9 +397,18 @@ export function squadDpsVs(
       const blastCov = Math.min(1, Math.max(0.25, w.splashRadius / 10));
       splashMult = 1 + Math.min(1.6, (aliveEnemyModels - 1) * 0.18 * blastCov);
     }
+    const areaResistMult = isAreaWeapon ? defTech.splashTakenMult : 1;
 
     const wepDps =
-      w.dps * techMult * sustainedFactor * targetEff * hitChance * movMult * coverMult * splashMult;
+      w.dps *
+      techMult *
+      sustainedFactor *
+      targetEff *
+      hitChance *
+      movMult *
+      coverMult *
+      splashMult *
+      areaResistMult;
     if (!isMeleeWep && altModeNames.has(w.name)) {
       const cur = altModeBest.get(w.name) ?? 0;
       if (wepDps > cur) altModeBest.set(w.name, wepDps);
@@ -390,7 +423,7 @@ export function squadDpsVs(
 
   // Fallback si aucune arme standard n'est parsée (ex. Bomb Squig Horde)
   if (total === 0 && atk.weapons.length === 0 && inMelee && atk.name.includes('Bomb Squig')) {
-    return 95;
+    return 95 * defTech.meleeTakenMult * defTech.splashTakenMult;
   }
 
   return total;
@@ -490,8 +523,10 @@ export function simulateDuel(
       ? options.strategyB
       : chooseDefaultStrategy(b, a, effB, effA);
 
-  const aocA = s.useFactionPassives && a.aoc > 0 ? a.aoc * 0.65 * plan.countA * plan.hpFactorA : 0;
-  const aocB = s.useFactionPassives && b.aoc > 0 ? b.aoc * 0.65 * plan.countB * plan.hpFactorB : 0;
+  const aocA =
+    s.useFactionPassives && a.aoc > 0 ? a.aoc * 0.65 * effA.techMods.aocMult * plan.countA * plan.hpFactorA : 0;
+  const aocB =
+    s.useFactionPassives && b.aoc > 0 ? b.aoc * 0.65 * effB.techMods.aocMult * plan.countB * plan.hpFactorB : 0;
 
   const baseHpA = effA.hp * plan.countA * plan.hpFactorA + aocA;
   const baseHpB = effB.hp * plan.countB * plan.hpFactorB + aocB;
@@ -588,7 +623,8 @@ export function simulateDuel(
       aliveModelsB,
       shredOnB,
       effA.techMods,
-      effB.techMods
+      effB.techMods,
+      activeCoverA
     );
     const dpsPerSqB = squadDpsVs(
       b,
@@ -602,7 +638,8 @@ export function simulateDuel(
       aliveModelsA,
       shredOnA,
       effB.techMods,
-      effA.techMods
+      effA.techMods,
+      activeCoverB
     );
 
     const dmgA = dpsPerSqA * meleeCapA * dt;
