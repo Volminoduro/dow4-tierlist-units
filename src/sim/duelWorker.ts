@@ -5,19 +5,17 @@ import type { SimSettings } from '../types/dow4';
 export interface DuelWorkerRequest {
   id: number;
   settings: SimSettings;
-  prewarm?: boolean;
 }
 
 export interface DuelWorkerResponse {
   id: number;
   settings: SimSettings;
   result: DuelComputationResult;
-  prewarm?: boolean;
 }
 
 self.addEventListener('message', (event: MessageEvent<DuelWorkerRequest>) => {
-  const { id, settings, prewarm } = event.data;
+  const { id, settings } = event.data;
   const result = computeAllDuels(DOW4_UNITS, settings);
-  const response: DuelWorkerResponse = { id, settings, result, prewarm };
+  const response: DuelWorkerResponse = { id, settings, result };
   self.postMessage(response);
 });

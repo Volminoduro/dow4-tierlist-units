@@ -908,14 +908,40 @@ export function setCachedDuels(
   }
 }
 
-/**
- * Évalue les unités (et leurs variantes d'équipement selon settings.wargearMode)
- * contre le roster canonique de référence (1 entrée de base par unité adverse, sans biais de pondération).
- */
-export function computeAllDuels(units: Dow4Unit[], settings: SimSettings): DuelComputationResult {
-  const cached = getCachedDuels(units, settings);
-  if (cached) return cached;
+export interface RawDuelRowData {
+  unitIdx: number;
+  wargearIdx: number;
+  cost: number;
+  ehp: number;
+  popSlots: number;
+  wr: number;
+  avgMargin: number;
+  vsArmour: Record<ArmourType, number | null>;
+  dpsPer100Cost: Record<ArmourType, number>;
+  frontlineRaw: number;
+  rangedRaw: number;
+  mobilityRaw: number;
+  best: DuelOpponentResult[];
+  worst: DuelOpponentResult[];
+}
 
+const RAW_DUEL_CACHE_MAX = 6;
+const rawDuelRowsCache = new Map<string, RawDuelRowData[]>();
+
+function makeRawDuelCacheKey(units: Dow4Unit[], s: SimSettings): string {
+  const disabled = s.useFactionTechs ? [...(s.disabledTechIds || [])].sort().join(',') : '';
+  return `${units.length}|${s.mode}|${s.veterancyLevel}|${s.necronPopFallback ? 1 : 0}|${s.useFactionTechs ? 1 : 0}:${disabled}|${s.powerWeight}|${s.dominionWeight}|${s.upkeepMinutes}|${s.includeReinforce ? 1 : 0}|${s.popCap}|${s.useCover ? 1 : 0}|${s.useFactionPassives ? 1 : 0}|${s.startDistance}`;
+}
+
+/**
+ * Phase 1 (coûteuse) : exécute la matrice de duels base + variantes d'équipement.
+ * Indépendante de settings.wargearMode ('best' vs 'all', et 'base' par filtrage) et settings.scope.
+ */
+export function computeRawDuelRows(
+  units: Dow4Unit[],
+  settings: SimSettings,
+  evaluateWargear = true
+): RawDuelRowData[] {
   const n = units.length;
   const baseEffs = units.map((u) => getEffectiveUnitProfile(u, settings, -1));
   const baseCosts = units.map((u) => computeEffectiveCost(u, settings, -1));
@@ -969,40 +995,20 @@ export function computeAllDuels(units: Dow4Unit[], settings: SimSettings): DuelC
     }
   }
 
-  // 2. Liste des variantes à évaluer
-  const evaluateWargear = settings.wargearMode !== 'base';
-  const allVariants: UnitVariant[] = [];
-  for (const u of units) {
-    allVariants.push(buildUnitVariant(u, settings, -1));
+  // 2. Liste des variantes (unitIdx, wargearIdx) à évaluer
+  const targets: Array<{ unitIdx: number; wargearIdx: number }> = [];
+  for (let idx = 0; idx < n; idx++) {
+    targets.push({ unitIdx: idx, wargearIdx: -1 });
     if (evaluateWargear) {
-      for (const wgIdx of getSimulatableWargearIndices(u)) {
-        allVariants.push(buildUnitVariant(u, settings, wgIdx));
+      for (const wgIdx of getSimulatableWargearIndices(units[idx])) {
+        targets.push({ unitIdx: idx, wargearIdx: wgIdx });
       }
     }
   }
 
-  const unitIdxById = new Map<string, number>();
-  units.forEach((u, idx) => unitIdxById.set(u.id, idx));
-
-  interface RawVariantRow {
-    variant: UnitVariant;
-    cost: number;
-    ehp: number;
-    popSlots: number;
-    wr: number;
-    avgMargin: number;
-    vsArmour: Record<ArmourType, number | null>;
-    dpsPer100Cost: Record<ArmourType, number>;
-    opp: Array<{ j: number; margin: number; countA: number; countB: number }>;
-    frontlineRaw: number;
-    rangedRaw: number;
-    mobilityRaw: number;
-  }
-
-  const rawRows: RawVariantRow[] = allVariants.map((variant) => {
-    const u = variant.unit;
-    const wgIdx = variant.wargearIdx;
-    const i = unitIdxById.get(u.id)!;
+  return targets.map(({ unitIdx: i, wargearIdx: wgIdx }) => {
+    const u = units[i];
+    const wg = wgIdx >= 0 && wgIdx < u.wargear.length ? u.wargear[wgIdx] : null;
     const cost = wgIdx < 0 ? baseCosts[i] : computeEffectiveCost(u, settings, wgIdx);
     const ehp = computeEffectiveHp(u, settings, wgIdx);
     const popSlots = isCommander(u) ? 1 : Math.max(1, Math.floor(settings.popCap / Math.max(1, u.pop)));
@@ -1078,13 +1084,31 @@ export function computeAllDuels(units: Dow4Unit[], settings: SimSettings): DuelC
     }
     const hasJumpOrFly =
       /jump|flying/i.test(u.role) ||
-      (variant.wargearName ? /jump pack|teleport|sanctum/i.test(variant.wargearName) : false);
+      (wg ? /jump pack|teleport|sanctum/i.test(wg.name) : false);
     const moveScore = u.speed + u.chargeSpeed * 0.35 + (hasJumpOrFly ? 5.5 : 0);
     const shockFactor = 0.75 + 0.25 * Math.min(1, (eff.meleeDps + eff.rangedDps * 0.6) / 60);
     const mobilityRaw = moveScore * shockFactor;
 
+    const best: DuelOpponentResult[] = opp.slice(0, 5).map((o) => ({
+      id: units[o.j].id,
+      margin: Math.round(o.margin * 1000) / 1000,
+      countA: o.countA,
+      countB: o.countB,
+    }));
+
+    const worst: DuelOpponentResult[] = opp
+      .slice(-5)
+      .reverse()
+      .map((o) => ({
+        id: units[o.j].id,
+        margin: Math.round(o.margin * 1000) / 1000,
+        countA: o.countA,
+        countB: o.countB,
+      }));
+
     return {
-      variant,
+      unitIdx: i,
+      wargearIdx: wgIdx,
       cost,
       ehp,
       popSlots,
@@ -1092,16 +1116,38 @@ export function computeAllDuels(units: Dow4Unit[], settings: SimSettings): DuelC
       avgMargin: duels > 0 ? marginSum / duels : 0,
       vsArmour,
       dpsPer100Cost,
-      opp,
       frontlineRaw,
       rangedRaw,
       mobilityRaw,
+      best,
+      worst,
     };
   });
+}
+
+/**
+ * Phase 2 (< 0,5 ms) : construit les variantes affichées, les centiles d'usage et les rangs S→F
+ * à partir des lignes brutes (pré-calculées ou fraîchement simulées).
+ */
+export function finalizeDuelComputation(
+  rawInputRows: RawDuelRowData[],
+  units: Dow4Unit[],
+  settings: SimSettings
+): DuelComputationResult {
+  const filteredRaw =
+    settings.wargearMode === 'base'
+      ? rawInputRows.filter((r) => r.wargearIdx < 0)
+      : rawInputRows;
+
+  const rows = filteredRaw.map((r) => ({
+    ...r,
+    variant: buildUnitVariant(units[r.unitIdx], settings, r.wargearIdx),
+  }));
+  const allVariants = rows.map((r) => r.variant);
 
   // 3. Identifier le meilleur équipement par unité
-  const bestRowByUnit = new Map<string, RawVariantRow>();
-  for (const r of rawRows) {
+  const bestRowByUnit = new Map<string, (typeof rows)[number]>();
+  for (const r of rows) {
     const uid = r.variant.unit.id;
     const prev = bestRowByUnit.get(uid);
     const curScore = r.wr + r.avgMargin * 0.15;
@@ -1123,12 +1169,13 @@ export function computeAllDuels(units: Dow4Unit[], settings: SimSettings): DuelC
   // puis projetés sur cette même échelle (0–100) afin qu'ils ne faussent ni les rangs ni les typologies.
   const calibrationRows =
     settings.wargearMode === 'best'
-      ? rawRows.filter((r) => bestVariantByUnit[r.variant.unit.id] === r.variant.variantId)
-      : rawRows;
+      ? rows.filter((r) => bestVariantByUnit[r.variant.unit.id] === r.variant.variantId)
+      : rows;
   const regularRows = calibrationRows.filter((r) => !isCommander(r.variant.unit));
   const baselineRows = regularRows.length >= 2 ? regularRows : calibrationRows;
 
-  const pctFns: Record<UsageKey, (r: RawVariantRow) => number> = {
+  type HydratedRow = (typeof rows)[number];
+  const pctFns: Record<UsageKey, (r: HydratedRow) => number> = {
     antiInfantry: (() => {
       const fn = makePercentiles(
         baselineRows.map((r) => (r.vsArmour.Infantry ?? 0) * 0.6 + r.dpsPer100Cost.Infantry * 0.04)
@@ -1173,7 +1220,7 @@ export function computeAllDuels(units: Dow4Unit[], settings: SimSettings): DuelC
   }
 
   const summaries: Record<string, UnitDuelSummary> = {};
-  for (const r of rawRows) {
+  for (const r of rows) {
     const u = r.variant.unit;
     const scoreVal = r.wr + r.avgMargin * 0.15;
     const tierPct =
@@ -1190,23 +1237,6 @@ export function computeAllDuels(units: Dow4Unit[], settings: SimSettings): DuelC
       .sort((a, b) => b.pct - a.pct)
       .slice(0, 3);
 
-    const best: DuelOpponentResult[] = r.opp.slice(0, 5).map((o) => ({
-      id: units[o.j].id,
-      margin: Math.round(o.margin * 1000) / 1000,
-      countA: o.countA,
-      countB: o.countB,
-    }));
-
-    const worst: DuelOpponentResult[] = r.opp
-      .slice(-5)
-      .reverse()
-      .map((o) => ({
-        id: units[o.j].id,
-        margin: Math.round(o.margin * 1000) / 1000,
-        countA: o.countA,
-        countB: o.countB,
-      }));
-
     summaries[r.variant.variantId] = {
       variantId: r.variant.variantId,
       unitId: u.id,
@@ -1221,8 +1251,8 @@ export function computeAllDuels(units: Dow4Unit[], settings: SimSettings): DuelC
       dpsPer100Cost: r.dpsPer100Cost,
       anti,
       usagePct,
-      best,
-      worst,
+      best: r.best,
+      worst: r.worst,
       ehp: r.ehp,
     };
   }
@@ -1241,6 +1271,34 @@ export function computeAllDuels(units: Dow4Unit[], settings: SimSettings): DuelC
 
   setCachedDuels(units, settings, result);
   return result;
+}
+
+/**
+ * Évalue les unités (et leurs variantes d'équipement selon settings.wargearMode)
+ * contre le roster canonique de référence (1 entrée de base par unité adverse, sans biais de pondération).
+ */
+export function computeAllDuels(units: Dow4Unit[], settings: SimSettings): DuelComputationResult {
+  const cached = getCachedDuels(units, settings);
+  if (cached) return cached;
+
+  const rawKey = makeRawDuelCacheKey(units, settings);
+  const cachedRaw = rawDuelRowsCache.get(rawKey);
+  if (cachedRaw) {
+    rawDuelRowsCache.delete(rawKey);
+    rawDuelRowsCache.set(rawKey, cachedRaw);
+    return finalizeDuelComputation(cachedRaw, units, settings);
+  }
+
+  const evaluateWargear = settings.wargearMode !== 'base';
+  const rawRows = computeRawDuelRows(units, settings, evaluateWargear);
+  if (evaluateWargear) {
+    rawDuelRowsCache.set(rawKey, rawRows);
+    if (rawDuelRowsCache.size > RAW_DUEL_CACHE_MAX) {
+      const oldestKey = rawDuelRowsCache.keys().next().value;
+      if (oldestKey !== undefined) rawDuelRowsCache.delete(oldestKey);
+    }
+  }
+  return finalizeDuelComputation(rawRows, units, settings);
 }
 
 export { TIER_ORDER };

@@ -6,7 +6,9 @@
   "scripts": {
     "dev": "vite --port=3000 --host=0.0.0.0",
     "build": "vite build",
+    "build:duels": "tsx scripts/buildDuelsPresets.ts",
     "build:pool": "tsx scripts/buildCompsPool.ts",
+    "build:data": "npm run build:duels && npm run build:pool",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit"

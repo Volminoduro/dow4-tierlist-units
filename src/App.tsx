@@ -19,6 +19,7 @@ import {
   parseVariantId,
   setCachedDuels,
 } from './sim/dow4Sim';
+import { getPrecomputedDuels } from './sim/duelsPresets';
 import type { DuelWorkerResponse } from './sim/duelWorker';
 import type { ArmyComposition, ArmourType, FactionId, Lang, SimSettings, UsageKey } from './types/dow4';
 
@@ -96,26 +97,31 @@ export default function App() {
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
 
-  // Simulation des duels DoW4 hors thread principal (Web Worker + cache LRU synchrone + pré-chauffage Techs)
-  const [duelData, setDuelData] = useState<DuelComputationResult>(() =>
-    computeAllDuels(DOW4_UNITS, settings)
+  // Résolution instantanée des duels : cache LRU -> presets pré-calculés (Aucune / Techs max, pop / coût, XP 0/3/6/10)
+  // Le Web Worker n'est lancé à la demande que pour les réglages personnalisés (cases techno individuelles, sliders avancés).
+  const getInstantDuels = (s: SimSettings): DuelComputationResult | null =>
+    getCachedDuels(DOW4_UNITS, s) ?? getPrecomputedDuels(DOW4_UNITS, s);
+
+  const [duelData, setDuelData] = useState<DuelComputationResult>(
+    () => getInstantDuels(settings) ?? computeAllDuels(DOW4_UNITS, settings)
   );
   const [isComputingDuels, setIsComputingDuels] = useState<boolean>(false);
   const workerRef = useRef<Worker | null>(null);
+  const workerDisabledRef = useRef<boolean>(false);
   const workerBusyRef = useRef<boolean>(false);
   const pendingJobRef = useRef<{ id: number; settings: SimSettings } | null>(null);
   const latestReqIdRef = useRef<number>(0);
   const didMountRef = useRef<boolean>(false);
 
-  useEffect(() => {
-    if (typeof Worker === 'undefined') return;
-    let worker: Worker | null = null;
+  const ensureDuelWorker = (): Worker | null => {
+    if (workerRef.current) return workerRef.current;
+    if (workerDisabledRef.current || typeof Worker === 'undefined') return null;
     try {
-      worker = new Worker(new URL('./sim/duelWorker.ts', import.meta.url), { type: 'module' });
+      const worker = new Worker(new URL('./sim/duelWorker.ts', import.meta.url), { type: 'module' });
       worker.onmessage = (event: MessageEvent<DuelWorkerResponse>) => {
-        const { id, settings: respSettings, result, prewarm } = event.data;
+        const { id, settings: respSettings, result } = event.data;
         setCachedDuels(DOW4_UNITS, respSettings, result);
-        if (!prewarm && id === latestReqIdRef.current) {
+        if (id === latestReqIdRef.current) {
           setDuelData(result);
           setIsComputingDuels(false);
         }
@@ -124,7 +130,7 @@ export default function App() {
         const next = pendingJobRef.current;
         pendingJobRef.current = null;
         if (next && workerRef.current) {
-          const hit = getCachedDuels(DOW4_UNITS, next.settings);
+          const hit = getCachedDuels(DOW4_UNITS, next.settings) ?? getPrecomputedDuels(DOW4_UNITS, next.settings);
           if (hit) {
             workerBusyRef.current = false;
             if (next.id === latestReqIdRef.current) {
@@ -140,34 +146,24 @@ export default function App() {
         }
       };
       worker.onerror = () => {
-        worker?.terminate();
+        worker.terminate();
         workerRef.current = null;
+        workerDisabledRef.current = true;
         workerBusyRef.current = false;
         pendingJobRef.current = null;
         setIsComputingDuels(false);
       };
       workerRef.current = worker;
+      return worker;
     } catch {
-      workerRef.current = null;
+      workerDisabledRef.current = true;
+      return null;
     }
+  };
 
-    // Pré-chauffe en arrière-plan le mode technologique opposé (Aucune <-> Techs max) pour bascule instantanée
-    const prewarmTimer = window.setTimeout(() => {
-      if (!workerRef.current || workerBusyRef.current) return;
-      const oppositeTech: SimSettings = {
-        ...settings,
-        useFactionTechs: !settings.useFactionTechs,
-        disabledTechIds: [],
-      };
-      if (!getCachedDuels(DOW4_UNITS, oppositeTech)) {
-        workerBusyRef.current = true;
-        workerRef.current.postMessage({ id: 0, settings: oppositeTech, prewarm: true });
-      }
-    }, 300);
-
+  useEffect(() => {
     return () => {
-      window.clearTimeout(prewarmTimer);
-      worker?.terminate();
+      workerRef.current?.terminate();
       workerRef.current = null;
       workerBusyRef.current = false;
       pendingJobRef.current = null;
@@ -180,23 +176,24 @@ export default function App() {
       return;
     }
 
-    const cached = getCachedDuels(DOW4_UNITS, settings);
-    if (cached) {
+    const instant = getInstantDuels(settings);
+    if (instant) {
       latestReqIdRef.current += 1;
       pendingJobRef.current = null;
-      setDuelData(cached);
+      setDuelData(instant);
       setIsComputingDuels(false);
       return;
     }
 
-    if (workerRef.current) {
+    const worker = ensureDuelWorker();
+    if (worker) {
       const reqId = ++latestReqIdRef.current;
       setIsComputingDuels(true);
       if (workerBusyRef.current) {
         pendingJobRef.current = { id: reqId, settings };
       } else {
         workerBusyRef.current = true;
-        workerRef.current.postMessage({ id: reqId, settings });
+        worker.postMessage({ id: reqId, settings });
       }
     } else {
       setDuelData(computeAllDuels(DOW4_UNITS, settings));
