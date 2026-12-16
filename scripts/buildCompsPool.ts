@@ -111,7 +111,6 @@ function main() {
     const pStart = Date.now();
     const settings: SimSettings = {
       ...DEFAULT_SETTINGS,
-      mode: preset.frame === 'budget' ? 'cost' : 'pop',
       wargearMode: preset.useBestWargear ? 'best' : 'base',
       popCap: preset.popCap,
       useFactionTechs: preset.useFactionTechs ?? false,

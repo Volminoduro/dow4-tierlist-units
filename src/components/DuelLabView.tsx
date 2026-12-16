@@ -17,7 +17,7 @@ interface DuelLabViewProps {
   initialWargearB?: number;
 }
 
-type LabScaleMode = 'cost' | 'pop' | '1v1';
+type LabScaleMode = 'auto' | '1v1';
 type StratChoice = 'auto' | 'hold' | 'charge' | 'kite';
 
 export function DuelLabView({
@@ -38,7 +38,7 @@ export function DuelLabView({
   const [wargearB, setWargearB] = useState<number>(initialWargearB ?? -1);
   const [vetA, setVetA] = useState<number>(settings.veterancyLevel);
   const [vetB, setVetB] = useState<number>(settings.veterancyLevel);
-  const [scaleMode, setScaleMode] = useState<LabScaleMode>(settings.mode === 'pop' ? 'pop' : 'cost');
+  const [scaleMode, setScaleMode] = useState<LabScaleMode>('auto');
   const [stratA, setStratA] = useState<StratChoice>('auto');
   const [stratB, setStratB] = useState<StratChoice>('auto');
   const [coverA, setCoverA] = useState<boolean>(false);
@@ -55,20 +55,26 @@ export function DuelLabView({
 
     const effectiveSettings: SimSettings = {
       ...settings,
-      mode: scaleMode === 'pop' ? 'pop' : 'cost',
       startDistance: startDist,
     };
 
     const plan =
       scaleMode === '1v1'
-        ? { countA: 1, countB: 1, hpFactorA: 1, hpFactorB: 1, budget: 0 }
-        : planDuel(unitA, unitB, effectiveSettings, costA, costB) || {
+        ? {
             countA: 1,
             countB: 1,
             hpFactorA: 1,
             hpFactorB: 1,
             budget: 0,
-          };
+            method: '1v1' as const,
+            costA,
+            costB,
+            initialCostA: costA,
+            initialCostB: costB,
+            costGapPct: 0,
+            usedPopFallback: false,
+          }
+        : planDuel(unitA, unitB, effectiveSettings, costA, costB);
 
     const res = simulateDuel(unitA, unitB, plan, effectiveSettings, {
       recordTrace: true,
@@ -523,8 +529,7 @@ export function DuelLabView({
           <span className="text-stone-400">{lang === 'fr' ? 'Échelle du duel :' : 'Duel scale:'}</span>
           <div className="dow-subpanel flex gap-1 p-1 rounded-sm">
             {([
-              ['pop', `${lang === 'fr' ? 'Pop max' : 'Pop Cap'} (${settings.popCap})`],
-              ['cost', lang === 'fr' ? 'Coût égal' : 'Equal Cost'],
+              ['auto', lang === 'fr' ? 'Heuristique (auto)' : 'Heuristic (auto)'],
               ['1v1', '1 vs 1'],
             ] as const).map(([k, lbl]) => (
               <button
@@ -579,18 +584,53 @@ export function DuelLabView({
                 <span>
                   {res.countA}× {unitA.name} ({res.strategyA}) vs {res.countB}× {unitB.name} ({res.strategyB}) · {res.duration} s
                 </span>
-                {res.usedPopFallback && (
-                  <span
-                    className="rounded-sm border border-[#5A4728] bg-[#1B160D] px-1.5 py-0.5 text-[10px] font-semibold text-[#F0CA73]"
-                    title={
-                      lang === 'fr'
-                        ? 'Dominion incomparable à Réquisition/Énergie : alignement par limite de population.'
-                        : 'Dominion is not comparable to Requisition/Power: scaled by population cap.'
-                    }
-                  >
-                    {lang === 'fr' ? 'Fallback pop.' : 'Pop fallback'}
-                  </span>
-                )}
+                {(() => {
+                  const badge =
+                    res.method === 'cost-lcm'
+                      ? {
+                          label: lang === 'fr' ? 'Coût PPCM' : 'Cost LCM',
+                          title:
+                            lang === 'fr'
+                              ? `PPCM exact des coûts engagés (${res.totalCostA} vs ${res.totalCostB}, écart ${res.costGapPct}%).`
+                              : `Exact cost LCM (${res.totalCostA} vs ${res.totalCostB}, ${res.costGapPct}% gap).`,
+                        }
+                      : res.method === 'cost-approx'
+                        ? {
+                            label: `${lang === 'fr' ? 'Coût ≈' : 'Cost ≈'} (${res.costGapPct}%)`,
+                            title:
+                              lang === 'fr'
+                                ? `Ratio entier légitime par coût (${res.totalCostA} vs ${res.totalCostB}, écart ${res.costGapPct}% ≤ 10%).`
+                                : `Legitimate integer cost ratio (${res.totalCostA} vs ${res.totalCostB}, ${res.costGapPct}% gap ≤ 10%).`,
+                          }
+                        : res.method === 'pop-lcm'
+                          ? {
+                              label: lang === 'fr' ? 'Pop PPCM' : 'Pop LCM',
+                              title:
+                                lang === 'fr'
+                                  ? 'Repli PPCM de population via PGCD (économies incompatibles Nécron/autres ou écart de coût > 10%).'
+                                  : 'Population LCM (GCD) fallback (incompatible Necron/other economy or > 10% cost gap).',
+                            }
+                          : res.method === 'pop-cap'
+                            ? {
+                                label: `${lang === 'fr' ? 'Repli pop max' : 'Pop Cap fallback'} (${settings.popCap})`,
+                                title:
+                                  lang === 'fr'
+                                    ? `Aucun multiple commun de population ne tient dans le plafond (${settings.popCap} pop).`
+                                    : `No common population multiple fits inside the ${settings.popCap} pop cap.`,
+                              }
+                            : {
+                                label: '1 vs 1',
+                                title: lang === 'fr' ? 'Duel manuel 1 escouade contre 1.' : 'Manual 1 squad vs 1 duel.',
+                              };
+                  return (
+                    <span
+                      className="rounded-sm border border-[#5A4728] bg-[#1B160D] px-1.5 py-0.5 text-[10px] font-semibold text-[#F0CA73]"
+                      title={badge.title}
+                    >
+                      {badge.label}
+                    </span>
+                  );
+                })()}
               </p>
             </div>
           </div>
@@ -621,14 +661,51 @@ export function DuelLabView({
             </span>
           </div>
           <div className="dow-subpanel rounded-sm p-3">
-            <span className="text-stone-400 block">{lang === 'fr' ? 'Durée du combat' : 'Combat Duration'}</span>
-            <span className="font-mono-num text-lg font-bold text-stone-100">{res.duration} s</span>
+            <span className="text-stone-400 block">
+              {res.method === 'cost-lcm' || res.method === 'cost-approx'
+                ? lang === 'fr'
+                  ? 'Coût engagé (A / B)'
+                  : 'Total Cost (A / B)'
+                : lang === 'fr'
+                  ? 'Durée du combat'
+                  : 'Combat Duration'}
+            </span>
+            {res.method === 'cost-lcm' || res.method === 'cost-approx' ? (
+              <>
+                <span className="font-mono-num text-lg font-bold text-stone-100">
+                  {res.totalCostA.toLocaleString()} / {res.totalCostB.toLocaleString()}
+                </span>
+                <span className="block text-[11px] text-stone-500 font-mono-num mt-0.5">
+                  {lang === 'fr' ? 'écart' : 'gap'} {res.costGapPct}%
+                  {res.reinforceCostA > 0 || res.reinforceCostB > 0
+                    ? ` · +${res.reinforceCostA}/${res.reinforceCostB} rf`
+                    : ''}
+                </span>
+              </>
+            ) : (
+              <span className="font-mono-num text-lg font-bold text-stone-100">{res.duration} s</span>
+            )}
           </div>
           <div className="dow-subpanel rounded-sm p-3">
-            <span className="text-stone-400 block">{lang === 'fr' ? 'Réanimations' : 'Reanimations'}</span>
-            <span className="font-mono-num text-lg font-bold text-emerald-400">
-              {res.reanimatedA} / {res.reanimatedB}
+            <span className="text-stone-400 block">
+              {res.reinforcedA > 0 || res.reinforcedB > 0
+                ? lang === 'fr'
+                  ? 'Renforts / Réanim.'
+                  : 'Reinforce / Reanim.'
+                : lang === 'fr'
+                  ? 'Réanimations'
+                  : 'Reanimations'}
             </span>
+            <span className="font-mono-num text-lg font-bold text-emerald-400">
+              {res.reinforcedA > 0 || res.reinforcedB > 0
+                ? `+${res.reinforcedA} / +${res.reinforcedB}`
+                : `${res.reanimatedA} / ${res.reanimatedB}`}
+            </span>
+            {(res.reinforcedA > 0 || res.reinforcedB > 0) && (res.reanimatedA > 0 || res.reanimatedB > 0) && (
+              <span className="block text-[11px] text-stone-500 font-mono-num mt-0.5">
+                {lang === 'fr' ? 'réanim.' : 'reanim.'} {res.reanimatedA} / {res.reanimatedB}
+              </span>
+            )}
           </div>
         </div>
 

@@ -23,7 +23,7 @@ import { getPrecomputedDuels } from './sim/duelsPresets';
 import type { DuelWorkerResponse } from './sim/duelWorker';
 import type { ArmyComposition, ArmourType, FactionId, Lang, SimSettings, UsageKey } from './types/dow4';
 
-const STORAGE_KEY = 'dow4_tierlist_prefs_v3';
+const STORAGE_KEY = 'dow4_tierlist_prefs_v4';
 const VALID_TABS: AppTab[] = ['tierlist', 'units', 'duellab', 'comps', 'battle', 'method'];
 
 function readTabFromHash(): AppTab {
@@ -97,7 +97,7 @@ export default function App() {
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
 
-  // Résolution instantanée des duels : cache LRU -> presets pré-calculés (Aucune / Techs max, pop / coût, XP 0/3/6/10)
+  // Résolution instantanée des duels : cache LRU -> presets pré-calculés (heuristique unifiée, Aucune / Techs max, XP 0/3/6/10, 200/180 pop)
   // Le Web Worker n'est lancé à la demande que pour les réglages personnalisés (cases techno individuelles, sliders avancés).
   const getInstantDuels = (s: SimSettings): DuelComputationResult | null =>
     getCachedDuels(DOW4_UNITS, s) ?? getPrecomputedDuels(DOW4_UNITS, s);

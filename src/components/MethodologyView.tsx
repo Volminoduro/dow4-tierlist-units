@@ -16,15 +16,35 @@ export function MethodologyView({ lang }: MethodologyViewProps) {
         </p>
 
         <section className="space-y-2 border-t border-[#252A36] pt-4">
-          <h2 className="font-display text-xl font-bold text-stone-100">1. Two Duel Modes</h2>
-          <ul className="list-disc pl-5 space-y-1.5">
+          <h2 className="font-display text-xl font-bold text-stone-100">
+            1. Unified Duel Calculation (Heuristic Fallbacks)
+          </h2>
+          <p>
+            Every duel uses a single unified scaling cascade — applied identically with or without faction research
+            technologies — without needing separate mode switches:
+          </p>
+          <ol className="list-decimal pl-5 space-y-1.5">
             <li>
-              <strong className="text-[#F0CA73]">Population Cap Mode (Default across all 4 factions):</strong> Resource costs are ignored; each side fields as many squads as allowed by the game&apos;s population cap (200 in 1v1/2v2, 180 in 3v3). Because Necrons use a unique Dominion economy with dynamic Power Node cost reductions, population is the only exact shared currency across all 4 armies. Commanders (0 pop) remain capped at 1.
+              <strong className="text-[#F0CA73]">Comparable Resource Cost (LCM first):</strong> Whenever both units share
+              a comparable economy (non-Necrons vs non-Necrons, or Necrons vs Necrons in Dominion), squad counts are
+              aligned on the exact Least Common Multiple (LCM) of their costs within the population cap, or the closest
+              integer ratio keeping the relative cost gap ≤ 10%. When in-combat reinforcement is enabled, reinforced
+              models are paid dynamically during the fight and remain constrained by this legitimate cost gap.
             </li>
             <li>
-              <strong className="text-[#F0CA73]">Equal Resource Cost:</strong> Both sides spend the same normalized resource budget (ideal within a faction, or among Requisition/Power armies). By default, Necron vs non-Necron duels automatically fall back to Population scaling (can be disabled in Advanced Settings to test a manual Dominion conversion rate). Commanders are capped at 1 per side.
+              <strong className="text-[#F0CA73]">Fallback 1 — Population LCM (via GCD):</strong> For cross-economy duels
+              (Necrons vs non-Necrons) or pairs where no legitimate cost ratio fits inside the population cap, squad
+              counts are aligned on the exact LCM of their population costs (e.g.{' '}
+              <code className="font-mono-num text-[#F0CA73]">popB / GCD</code> vs{' '}
+              <code className="font-mono-num text-[#F0CA73]">popA / GCD</code>; 0-pop Commanders use an equivalent 10-pop
+              slot to prevent 1-vs-40 asymmetry).
             </li>
-          </ul>
+            <li>
+              <strong className="text-[#F0CA73]">Fallback 2 — Population Cap (200 / 180 pop):</strong> If no common
+              population multiple fits inside the Skirmish cap (for example 13 vs 15 pop at 180 pop in 3v3), each side
+              fields the maximum number of squads permitted by the cap.
+            </li>
+          </ol>
         </section>
 
         <section className="space-y-2 border-t border-[#252A36] pt-4">
@@ -66,15 +86,36 @@ export function MethodologyView({ lang }: MethodologyViewProps) {
       </p>
 
       <section className="space-y-2 border-t border-[#252A36] pt-4">
-        <h2 className="font-display text-xl font-bold text-stone-100">1. Deux modes de duels</h2>
-        <ul className="list-disc pl-5 space-y-1.5">
+        <h2 className="font-display text-xl font-bold text-stone-100">
+          1. Calcul unifié des duels (replis heuristiques)
+        </h2>
+        <p>
+          Tous les duels reposent sur un calcul unique à replis heuristiques — appliqué de manière identique avec ou sans
+          technologies de faction :
+        </p>
+        <ol className="list-decimal pl-5 space-y-1.5">
           <li>
-            <strong className="text-[#F0CA73]">Limite de population (mode par défaut inter-factions) :</strong> le coût en ressources est ignoré et chaque camp aligne autant d’escouades que la limite de population du jeu le permet (200 en 1v1/2v2 ou 180 en 3v3). Les Nécrons fonctionnant sur une économie unique en Dominion (avec réductions dynamiques via les nœuds d’énergie), la population est la seule devise strictement commune aux 4 factions. Les Commandants restent plafonnés à 1 exemplaire.
+            <strong className="text-[#F0CA73]">Par défaut — Coût comparable (PPCM) :</strong> lorsque les deux unités
+            partagent une économie comparable (non-Nécrons entre eux, ou Nécrons entre eux en Dominion), les effectifs
+            sont alignés sur le PPCM exact des coûts dans la limite de population, ou sur le meilleur ratio entier
+            conservant un écart relatif de coût ≤ 10 %. Si le renforcement / réparation en combat est activé, le coût des
+            figurines remplacées s’additionne au fur et à mesure de la bataille tout en restant borné par cet écart
+            légitime.
           </li>
           <li>
-            <strong className="text-[#F0CA73]">À ressources égales :</strong> les deux camps dépensent le même budget en ressources (idéal en mono-faction, ou entre armées Réquisition + Énergie avec 1 Énergie = 15 Réq. par défaut). Par défaut, tout duel opposant un Nécron à une autre faction bascule automatiquement sur la population (option désactivable dans les réglages avancés pour tester un taux Dominion ↔ Réq. manuel).
+            <strong className="text-[#F0CA73]">Repli 1 — Population (PPCM via PGCD) :</strong> pour les duels
+            inter-économies (Nécron vs non-Nécron) ou lorsqu’aucun alignement légitime par coût ne tient dans le plafond
+            de pop, les deux camps sont alignés sur le PPCM exact de leurs coûts de population (
+            <code className="font-mono-num text-[#F0CA73]">popB / PGCD</code> contre{' '}
+            <code className="font-mono-num text-[#F0CA73]">popA / PGCD</code> ; les Commandants à 0 pop reçoivent un
+            équivalent de 10 pop afin d’éviter une asymétrie 1 contre 40).
           </li>
-        </ul>
+          <li>
+            <strong className="text-[#F0CA73]">Repli 2 — Plafond de population (200 / 180 pop) :</strong> si aucun
+            commun multiple de population ne rentre dans la limite du mode (ex. 13 contre 15 pop en 3v3 à 180 pop),
+            chaque camp aligne le maximum permis par cette limite.
+          </li>
+        </ol>
       </section>
 
       <section className="space-y-2 border-t border-[#252A36] pt-4">

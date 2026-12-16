@@ -5,6 +5,7 @@ import type {
   DetailedDuelResult,
   Dow4Unit,
   DuelOpponentResult,
+  DuelScalingMethod,
   DuelTracePoint,
   ResolvedTechMods,
   SimSettings,
@@ -15,10 +16,8 @@ import type {
 } from '../types/dow4';
 
 export const DEFAULT_SETTINGS: SimSettings = {
-  mode: 'pop',
   wargearMode: 'best',
   veterancyLevel: 0,
-  necronPopFallback: true,
   useFactionTechs: false,
   disabledTechIds: [],
   powerWeight: 15,
@@ -33,9 +32,21 @@ export const DEFAULT_SETTINGS: SimSettings = {
 };
 
 export const MELEE_RANGE = 6;
-const MIN_FRAC = 0.1;
-const TARGET_BUDGET = 1600;
-const MAX_SQ_MULT = 16;
+/** Écart relatif maximal de coût cumulé (10 %) pour qu'une comparaison par coût reste légitime. */
+export const MAX_LEGIT_COST_GAP = 0.1;
+/** Population équivalente attribuée aux Commandants (pop 0) pour les bornes et le PPCM pop inter-économies. */
+export const COMMANDER_EQUIV_POP = 10;
+
+export function gcd(a: number, b: number): number {
+  let x = Math.abs(Math.round(a));
+  let y = Math.abs(Math.round(b));
+  while (y !== 0) {
+    const t = x % y;
+    x = y;
+    y = t;
+  }
+  return x || 1;
+}
 
 export function isCommander(u: Dow4Unit): boolean {
   return u.kind === 'commander' || u.pop === 0;
@@ -217,21 +228,19 @@ export function computeBaseCost(u: Dow4Unit, s: SimSettings, wargearIdx = -1): n
   return req + pow * s.powerWeight + dom * s.dominionWeight;
 }
 
+export function computeReinforceModelCost(u: Dow4Unit, s: SimSettings): number {
+  if (u.reinforceCost <= 0) return 0;
+  if (u.reinforceRes === 'Dominion') return u.reinforceCost * s.dominionWeight;
+  if (u.reinforceRes === 'Power') return u.reinforceCost * s.powerWeight;
+  return u.reinforceCost;
+}
+
 export function computeEffectiveCost(u: Dow4Unit, s: SimSettings, wargearIdx = -1): number {
   let cost = computeBaseCost(u, s, wargearIdx);
   if (s.upkeepMinutes > 0 && u.upkeep > 0) {
     const tech = getUnitTechMods(u, s);
     const upkeepPerMin = (u.faction === 'necrons' ? u.upkeep * s.dominionWeight : u.upkeep) * tech.upkeepMult;
     cost += upkeepPerMin * s.upkeepMinutes;
-  }
-  if (s.includeReinforce && u.reinforceCost > 0 && u.models > 1) {
-    const perMember =
-      u.reinforceRes === 'Dominion'
-        ? u.reinforceCost * s.dominionWeight
-        : u.reinforceRes === 'Power'
-          ? u.reinforceCost * s.powerWeight
-          : u.reinforceCost;
-    cost += perMember * (u.models - 1);
   }
   return Math.max(1, Math.round(cost));
 }
@@ -517,42 +526,144 @@ export interface DuelPlan {
   hpFactorA: number;
   hpFactorB: number;
   budget: number;
+  method: DuelScalingMethod;
+  costA: number;
+  costB: number;
+  initialCostA: number;
+  initialCostB: number;
+  costGapPct: number;
   usedPopFallback?: boolean;
 }
 
-export function planDuel(a: Dow4Unit, b: Dow4Unit, s: SimSettings, costA: number, costB: number): DuelPlan | null {
-  const capA = isCommander(a) ? 1 : MAX_SQ_MULT;
-  const capB = isCommander(b) ? 1 : MAX_SQ_MULT;
-
-  const fallbackToPop = s.mode === 'cost' && s.necronPopFallback && isCrossEconomyDuel(a, b);
-  if (s.mode === 'pop' || fallbackToPop) {
-    const popA = isCommander(a) ? 1 : Math.max(1, Math.floor(s.popCap / Math.max(1, a.pop)));
-    const popB = isCommander(b) ? 1 : Math.max(1, Math.floor(s.popCap / Math.max(1, b.pop)));
-    return { countA: popA, countB: popB, hpFactorA: 1, hpFactorB: 1, budget: 0, usedPopFallback: fallbackToPop };
+function findLegitimateCostRatio(
+  cA: number,
+  cB: number,
+  maxA: number,
+  maxB: number,
+  maxGap: number
+): { nA: number; nB: number; gap: number; exact: boolean } | null {
+  // 1. PPCM exact (écart 0 %) s'il tient dans la limite de population
+  const g = gcd(cA, cB);
+  const lcmA = Math.round(cB / g);
+  const lcmB = Math.round(cA / g);
+  if (lcmA >= 1 && lcmB >= 1 && lcmA <= maxA && lcmB <= maxB) {
+    return { nA: lcmA, nB: lcmB, gap: 0, exact: true };
   }
 
-  // Mode ressources égales : budget normalisé en équivalent Réquisition
-  const lo = Math.max(costA, costB);
-  const hi = Math.min(capA * costA, capB * costB);
-  const budget = lo <= hi ? Math.max(lo, Math.min(TARGET_BUDGET, hi)) : hi;
-
-  const side = (cost: number, models: number) => {
-    const n = budget / cost;
-    if (n >= 1) return { n, h: 1 };
-    if (n < MIN_FRAC) return null;
-    return models > 1 ? { n, h: 1 } : { n: 1, h: n };
+  // 2. Meilleur couple entier symétrique (nA, nB) dans les bornes de pop avec écart <= maxGap
+  let best: { nA: number; nB: number; gap: number; exact: boolean } | null = null;
+  const consider = (nA: number, nB: number) => {
+    if (nA < 1 || nA > maxA || nB < 1 || nB > maxB) return;
+    const totA = nA * cA;
+    const totB = nB * cB;
+    const gap = Math.abs(totA - totB) / Math.max(1, totA, totB);
+    if (gap > maxGap + 1e-9) return;
+    if (!best) {
+      best = { nA, nB, gap, exact: gap === 0 };
+      return;
+    }
+    if (gap < best.gap - 1e-9) {
+      best = { nA, nB, gap, exact: gap === 0 };
+      return;
+    }
+    if (Math.abs(gap - best.gap) <= 1e-9) {
+      const sum = nA + nB;
+      const bestSum = best.nA + best.nB;
+      if (sum < bestSum || (sum === bestSum && Math.abs(nA - nB) < Math.abs(best.nA - best.nB))) {
+        best = { nA, nB, gap, exact: gap === 0 };
+      }
+    }
   };
 
-  const pA = side(costA, a.models);
-  const pB = side(costB, b.models);
-  if (!pA || !pB) return null;
+  for (let nA = 1; nA <= maxA; nA++) {
+    const idealB = (nA * cA) / cB;
+    consider(nA, Math.max(1, Math.min(maxB, Math.floor(idealB))));
+    consider(nA, Math.max(1, Math.min(maxB, Math.ceil(idealB))));
+  }
+  for (let nB = 1; nB <= maxB; nB++) {
+    const idealA = (nB * cB) / cA;
+    consider(Math.max(1, Math.min(maxA, Math.floor(idealA))), nB);
+    consider(Math.max(1, Math.min(maxA, Math.ceil(idealA))), nB);
+  }
 
+  return best;
+}
+
+/**
+ * Calcule le plan de duel selon la cascade heuristique unifiée (identique sans techno ou techs max) :
+ * 1. Coût comparable (économies compatibles : non-Nécrons entre eux ou Nécrons entre eux) :
+ *    PPCM exact des coûts si dans la limite de pop, sinon meilleur ratio entier d'écart <= 10 %.
+ * 2. Repli 1 — Population (PPCM via PGCD) :
+ *    pour les duels Nécron vs non-Nécron ou lorsqu'aucun alignement légitime par coût ne tient dans le plafond.
+ * 3. Repli 2 — Plafond de population (200 / 180 pop) :
+ *    si aucun commun multiple de population ne tient dans la limite du mode.
+ */
+export function planDuel(a: Dow4Unit, b: Dow4Unit, s: SimSettings, costA: number, costB: number): DuelPlan {
+  const cA = Math.max(1, Math.round(costA));
+  const cB = Math.max(1, Math.round(costB));
+  const effPopA = a.pop > 0 ? a.pop : COMMANDER_EQUIV_POP;
+  const effPopB = b.pop > 0 ? b.pop : COMMANDER_EQUIV_POP;
+  const maxA = Math.max(1, Math.floor(s.popCap / effPopA));
+  const maxB = Math.max(1, Math.floor(s.popCap / effPopB));
+
+  // Priorité 1 : coût comparable (économies compatibles)
+  if (!isCrossEconomyDuel(a, b)) {
+    const match = findLegitimateCostRatio(cA, cB, maxA, maxB, MAX_LEGIT_COST_GAP);
+    if (match) {
+      const initA = match.nA * cA;
+      const initB = match.nB * cB;
+      return {
+        countA: match.nA,
+        countB: match.nB,
+        hpFactorA: 1,
+        hpFactorB: 1,
+        budget: Math.round((initA + initB) / 2),
+        method: match.exact ? 'cost-lcm' : 'cost-approx',
+        costA: cA,
+        costB: cB,
+        initialCostA: initA,
+        initialCostB: initB,
+        costGapPct: Math.round(match.gap * 1000) / 10,
+        usedPopFallback: false,
+      };
+    }
+  }
+
+  // Repli 1 : PPCM de population via PGCD
+  const gPop = gcd(effPopA, effPopB);
+  const popLcmA = Math.round(effPopB / gPop);
+  const popLcmB = Math.round(effPopA / gPop);
+  if (popLcmA >= 1 && popLcmB >= 1 && popLcmA <= maxA && popLcmB <= maxB) {
+    return {
+      countA: popLcmA,
+      countB: popLcmB,
+      hpFactorA: 1,
+      hpFactorB: 1,
+      budget: 0,
+      method: 'pop-lcm',
+      costA: cA,
+      costB: cB,
+      initialCostA: popLcmA * cA,
+      initialCostB: popLcmB * cB,
+      costGapPct: 0,
+      usedPopFallback: true,
+    };
+  }
+
+  // Repli 2 : plafond de population (200 / 180 pop)
   return {
-    countA: pA.n,
-    countB: pB.n,
-    hpFactorA: pA.h,
-    hpFactorB: pB.h,
-    budget,
+    countA: maxA,
+    countB: maxB,
+    hpFactorA: 1,
+    hpFactorB: 1,
+    budget: 0,
+    method: 'pop-cap',
+    costA: cA,
+    costB: cB,
+    initialCostA: maxA * cA,
+    initialCostB: maxB * cB,
+    costGapPct: 0,
+    usedPopFallback: true,
   };
 }
 
@@ -631,6 +742,27 @@ export function simulateDuel(
   let reanimatedB = 0;
   let dmgDealtA = 0;
   let dmgDealtB = 0;
+
+  // Renforcement / réparation en cours de bataille (coût cumulé intégré à l'écart de coût)
+  const isCostCompared = plan.method === 'cost-lcm' || plan.method === 'cost-approx';
+  const rfModelCostA =
+    s.includeReinforce && effA.models > 1 && a.reinforceCost > 0 && a.reinforceTime > 0
+      ? computeReinforceModelCost(a, s)
+      : 0;
+  const rfModelCostB =
+    s.includeReinforce && effB.models > 1 && b.reinforceCost > 0 && b.reinforceTime > 0
+      ? computeReinforceModelCost(b, s)
+      : 0;
+  const maxRfPopA = Math.max(1, Math.round((effA.models - 1) * plan.countA));
+  const maxRfPopB = Math.max(1, Math.round((effB.models - 1) * plan.countB));
+  let rfTimerA = 0;
+  let rfTimerB = 0;
+  let reinforcedA = 0;
+  let reinforcedB = 0;
+  let reinforceCostA = 0;
+  let reinforceCostB = 0;
+  let totalCostA = plan.initialCostA;
+  let totalCostB = plan.initialCostB;
 
   const dt = 0.5;
   const maxT = 160;
@@ -814,13 +946,105 @@ export function simulateDuel(
       }
     }
 
+    // Renforcement payant en cours de bataille (gardien d'écart de coût légitime <= 10 %)
+    if (rfModelCostA > 0 || rfModelCostB > 0) {
+      let availA = 0;
+      let availB = 0;
+
+      if (rfModelCostA > 0 && hpA > 0 && hpA < baseHpA) {
+        const missingA = Math.max(0, initModelsA - Math.ceil((hpA / baseHpA) * initModelsA));
+        if (missingA > 0) {
+          rfTimerA += dt;
+          if (rfTimerA >= a.reinforceTime) {
+            rfTimerA -= a.reinforceTime;
+            availA = Math.min(Math.max(1, Math.round(plan.countA)), missingA);
+          }
+        }
+      }
+      if (rfModelCostB > 0 && hpB > 0 && hpB < baseHpB) {
+        const missingB = Math.max(0, initModelsB - Math.ceil((hpB / baseHpB) * initModelsB));
+        if (missingB > 0) {
+          rfTimerB += dt;
+          if (rfTimerB >= b.reinforceTime) {
+            rfTimerB -= b.reinforceTime;
+            availB = Math.min(Math.max(1, Math.round(plan.countB)), missingB);
+          }
+        }
+      }
+
+      if (availA > 0 || availB > 0) {
+        if (isCostCompared) {
+          const canAddPair = (cA: number, cB: number) =>
+            Math.abs(cA - cB) / Math.max(1, cA, cB) <= MAX_LEGIT_COST_GAP + 1e-9;
+
+          // Traitement symétrique : si les deux camps renforcent au même pas, les apparier d'abord
+          while (availA > 0 && availB > 0) {
+            const nextA = totalCostA + rfModelCostA;
+            const nextB = totalCostB + rfModelCostB;
+            if (!canAddPair(nextA, nextB)) break;
+            hpA = Math.min(baseHpA, hpA + hpPerModelA);
+            hpB = Math.min(baseHpB, hpB + hpPerModelB);
+            totalCostA = nextA;
+            totalCostB = nextB;
+            reinforceCostA += rfModelCostA;
+            reinforceCostB += rfModelCostB;
+            reinforcedA += 1;
+            reinforcedB += 1;
+            availA -= 1;
+            availB -= 1;
+          }
+          // Renforcements individuels tant que le coût cumulé reste dans l'écart légitime
+          while (availA > 0) {
+            const nextA = totalCostA + rfModelCostA;
+            if (nextA > totalCostB && !canAddPair(nextA, totalCostB)) break;
+            hpA = Math.min(baseHpA, hpA + hpPerModelA);
+            totalCostA = nextA;
+            reinforceCostA += rfModelCostA;
+            reinforcedA += 1;
+            availA -= 1;
+          }
+          while (availB > 0) {
+            const nextB = totalCostB + rfModelCostB;
+            if (nextB > totalCostA && !canAddPair(totalCostA, nextB)) break;
+            hpB = Math.min(baseHpB, hpB + hpPerModelB);
+            totalCostB = nextB;
+            reinforceCostB += rfModelCostB;
+            reinforcedB += 1;
+            availB -= 1;
+          }
+        } else {
+          while (availA > 0 && reinforcedA < maxRfPopA) {
+            hpA = Math.min(baseHpA, hpA + hpPerModelA);
+            totalCostA += rfModelCostA;
+            reinforceCostA += rfModelCostA;
+            reinforcedA += 1;
+            availA -= 1;
+          }
+          while (availB > 0 && reinforcedB < maxRfPopB) {
+            hpB = Math.min(baseHpB, hpB + hpPerModelB);
+            totalCostB += rfModelCostB;
+            reinforceCostB += rfModelCostB;
+            reinforcedB += 1;
+            availB -= 1;
+          }
+        }
+      }
+    }
+
     if (effA.regenHpSec > 0 && hpA > 0) hpA = Math.min(baseHpA, hpA + effA.regenHpSec * plan.countA * dt);
     if (effB.regenHpSec > 0 && hpB > 0) hpB = Math.min(baseHpB, hpB + effB.regenHpSec * plan.countB * dt);
   }
 
   const pctA = Math.max(0, hpA) / baseHpA;
   const pctB = Math.max(0, hpB) / baseHpB;
-  const margin = pctA - pctB;
+  const effValA =
+    isCostCompared && reinforceCostA > 0 ? pctA * (plan.initialCostA / Math.max(1, totalCostA)) : pctA;
+  const effValB =
+    isCostCompared && reinforceCostB > 0 ? pctB * (plan.initialCostB / Math.max(1, totalCostB)) : pctB;
+  const margin = effValA - effValB;
+  const finalCostGapPct = isCostCompared
+    ? Math.round((Math.abs(totalCostA - totalCostB) / Math.max(1, totalCostA, totalCostB)) * 1000) / 10
+    : 0;
 
   return {
     margin,
@@ -836,6 +1060,16 @@ export function simulateDuel(
     damageDealtB: Math.round(dmgDealtB),
     reanimatedA,
     reanimatedB,
+    reinforcedA,
+    reinforcedB,
+    method: plan.method,
+    initialCostA: Math.round(plan.initialCostA),
+    initialCostB: Math.round(plan.initialCostB),
+    reinforceCostA: Math.round(reinforceCostA),
+    reinforceCostB: Math.round(reinforceCostB),
+    totalCostA: Math.round(totalCostA),
+    totalCostB: Math.round(totalCostB),
+    costGapPct: finalCostGapPct,
     usedPopFallback: !!plan.usedPopFallback,
     trace,
   };
@@ -882,7 +1116,7 @@ const duelComputationCache = new Map<string, DuelComputationResult>();
 
 function makeDuelCacheKey(units: Dow4Unit[], s: SimSettings): string {
   const disabled = s.useFactionTechs ? [...(s.disabledTechIds || [])].sort().join(',') : '';
-  return `${units.length}|${s.mode}|${s.wargearMode}|${s.veterancyLevel}|${s.necronPopFallback ? 1 : 0}|${s.useFactionTechs ? 1 : 0}:${disabled}|${s.powerWeight}|${s.dominionWeight}|${s.upkeepMinutes}|${s.includeReinforce ? 1 : 0}|${s.popCap}|${s.useCover ? 1 : 0}|${s.useFactionPassives ? 1 : 0}|${s.startDistance}|${s.scope}`;
+  return `${units.length}|${s.wargearMode}|${s.veterancyLevel}|${s.useFactionTechs ? 1 : 0}:${disabled}|${s.powerWeight}|${s.dominionWeight}|${s.upkeepMinutes}|${s.includeReinforce ? 1 : 0}|${s.popCap}|${s.useCover ? 1 : 0}|${s.useFactionPassives ? 1 : 0}|${s.startDistance}|${s.scope}`;
 }
 
 export function getCachedDuels(units: Dow4Unit[], settings: SimSettings): DuelComputationResult | null {
@@ -930,7 +1164,7 @@ const rawDuelRowsCache = new Map<string, RawDuelRowData[]>();
 
 function makeRawDuelCacheKey(units: Dow4Unit[], s: SimSettings): string {
   const disabled = s.useFactionTechs ? [...(s.disabledTechIds || [])].sort().join(',') : '';
-  return `${units.length}|${s.mode}|${s.veterancyLevel}|${s.necronPopFallback ? 1 : 0}|${s.useFactionTechs ? 1 : 0}:${disabled}|${s.powerWeight}|${s.dominionWeight}|${s.upkeepMinutes}|${s.includeReinforce ? 1 : 0}|${s.popCap}|${s.useCover ? 1 : 0}|${s.useFactionPassives ? 1 : 0}|${s.startDistance}`;
+  return `${units.length}|${s.veterancyLevel}|${s.useFactionTechs ? 1 : 0}:${disabled}|${s.powerWeight}|${s.dominionWeight}|${s.upkeepMinutes}|${s.includeReinforce ? 1 : 0}|${s.popCap}|${s.useCover ? 1 : 0}|${s.useFactionPassives ? 1 : 0}|${s.startDistance}`;
 }
 
 /**
@@ -976,7 +1210,6 @@ export function computeRawDuelRows(
   for (let i = 0; i < n; i++) {
     for (let j = i + 1; j < n; j++) {
       const p = planDuel(units[i], units[j], settings, baseCosts[i], baseCosts[j]);
-      if (!p) continue;
       basePlans[i * n + j] = p;
       basePlans[j * n + i] = {
         countA: p.countB,
@@ -984,6 +1217,12 @@ export function computeRawDuelRows(
         hpFactorA: p.hpFactorB,
         hpFactorB: p.hpFactorA,
         budget: p.budget,
+        method: p.method,
+        costA: p.costB,
+        costB: p.costA,
+        initialCostA: p.initialCostB,
+        initialCostB: p.initialCostA,
+        costGapPct: p.costGapPct,
         usedPopFallback: p.usedPopFallback,
       };
       const res = simulateDuel(units[i], units[j], p, settings, {
@@ -1032,7 +1271,6 @@ export function computeRawDuelRows(
         if (Number.isNaN(m) || !p) continue;
       } else {
         p = planDuel(u, units[j], settings, cost, baseCosts[j]);
-        if (!p) continue;
         m = simulateDuel(u, units[j], p, settings, {
           wargearA: wgIdx,
           wargearB: -1,
@@ -1060,8 +1298,7 @@ export function computeRawDuelRows(
 
     const vsArmour = {} as Record<ArmourType, number | null>;
     const dpsPer100Cost = {} as Record<ArmourType, number>;
-    const popEquiv = isCommander(u) ? 10 : Math.max(1, u.pop || 5);
-    const denom = settings.mode === 'pop' ? popEquiv * 20 : cost;
+    const denom = cost;
 
     for (const at of ARMOUR_TYPES) {
       vsArmour[at] = armCnt[at] > 0 ? Math.round((armWins[at] / armCnt[at]) * 1000) / 1000 : null;

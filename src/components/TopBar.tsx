@@ -34,11 +34,9 @@ export function TopBar({
   ];
 
   const modeBadge =
-    settings.mode === 'pop'
-      ? `POP ${settings.popCap}`
-      : lang === 'fr'
-        ? 'COÛT ÉGAL'
-        : 'EQ. COST';
+    lang === 'fr'
+      ? `PPCM · ${settings.popCap}${settings.includeReinforce ? ' · RF' : ''}`
+      : `LCM · ${settings.popCap}${settings.includeReinforce ? ' · RF' : ''}`;
 
   const wgBadge =
     settings.wargearMode === 'base'

@@ -29,46 +29,28 @@ export function SidebarFilters({
       aria-label={lang === 'fr' ? 'Options de simulation' : 'Simulation options'}
       className="w-full lg:w-[244px] shrink-0 lg:sticky lg:top-[56px] lg:max-h-[calc(100vh-66px)] lg:overflow-y-auto lg:pr-0.5 space-y-2.5"
     >
-      {/* Simulation Mode: Population Cap vs Equal Cost */}
+      {/* Unified Duel Heuristic Summary */}
       <section className="dow-panel rounded-xs p-3">
         <h2 className="font-display text-xs font-bold tracking-wider text-[#C5AC6B] uppercase flex items-center gap-1.5 mb-2 pb-1.5 border-b border-[#272624]">
           <SlidersHorizontal className="w-3.5 h-3.5 text-[#A89259]" />
           <span>{c.duelModeTitle}</span>
         </h2>
-        <div className="dow-subpanel grid grid-cols-2 gap-1 p-0.5 rounded-xs">
-          <button
-            type="button"
-            onClick={() => onUpdateSettings({ mode: 'pop' })}
-            className={`px-2 py-1 text-[11px] font-semibold rounded-xs transition-colors whitespace-nowrap cursor-pointer ${
-              settings.mode === 'pop'
-                ? 'dow-pill-crimson'
-                : 'border border-transparent text-[#9D9990] hover:text-[#ECE7DC]'
-            }`}
-          >
-            {c.modePop}
-          </button>
-          <button
-            type="button"
-            onClick={() => onUpdateSettings({ mode: 'cost' })}
-            className={`px-2 py-1 text-[11px] font-semibold rounded-xs transition-colors whitespace-nowrap cursor-pointer ${
-              settings.mode === 'cost'
-                ? 'dow-pill-crimson'
-                : 'border border-transparent text-[#9D9990] hover:text-[#ECE7DC]'
-            }`}
-          >
-            {c.modeCost}
-          </button>
-        </div>
-        <p className="mt-1.5 text-[11px] leading-snug text-[#949088]">
-          {settings.mode === 'cost' ? c.modeCostDesc : `${c.modePopDesc} (${settings.popCap} pop)`}
-        </p>
-        {settings.mode === 'cost' &&
-          settings.necronPopFallback &&
-          (selectedFaction === 'all' || selectedFaction === 'necrons') && (
-            <p className="mt-1.5 rounded-xs border border-[#5B4D2E]/80 bg-[#1A1710] px-2 py-1 text-[10px] leading-snug text-[#D8C58E]">
-              {c.necronFallbackNote}
-            </p>
-          )}
+        <ol className="space-y-1 text-[10.5px] leading-snug text-[#A6A198]">
+          <li className="flex items-start gap-1.5">
+            <span className="font-mono-num text-[#C5AC6B] font-bold shrink-0">1.</span>
+            <span>{c.duelRuleCost}</span>
+          </li>
+          <li className="flex items-start gap-1.5">
+            <span className="font-mono-num text-[#C5AC6B] font-bold shrink-0">2.</span>
+            <span>{c.duelRulePop}</span>
+          </li>
+          <li className="flex items-start gap-1.5">
+            <span className="font-mono-num text-[#C5AC6B] font-bold shrink-0">3.</span>
+            <span>
+              {c.duelRuleCap} ({settings.popCap} pop)
+            </span>
+          </li>
+        </ol>
       </section>
 
       {/* Wargear / Equipment Display Mode */}
@@ -442,15 +424,6 @@ export function SidebarFilters({
                 className="accent-[#C5AC6B]"
               />
               <span>{c.includeReinforceLabel}</span>
-            </label>
-            <label className="flex items-center gap-2 text-[#C5C1B8] cursor-pointer">
-              <input
-                type="checkbox"
-                checked={settings.necronPopFallback}
-                onChange={(e) => onUpdateSettings({ necronPopFallback: e.target.checked })}
-                className="accent-[#C5AC6B]"
-              />
-              <span>{c.necronPopFallbackLabel}</span>
             </label>
           </div>
 

@@ -353,11 +353,21 @@ export function UnitDetailDrawer({
                 <span className="font-mono-num text-stone-400">
                   ({c.margin} {Math.round(Math.abs(directDuel.margin) * 100)}%)
                 </span>
-                {directDuel.usedPopFallback && (
-                  <span className="ml-1.5 rounded-xs border border-[#5A4728] bg-[#1B160D] px-1.5 py-0.5 text-[10px] font-semibold text-[#F0CA73]">
-                    {c.fallbackPopBadge}
-                  </span>
-                )}
+                {(() => {
+                  const badgeText =
+                    directDuel.method === 'cost-lcm'
+                      ? c.methodBadgeCostLcm
+                      : directDuel.method === 'cost-approx'
+                        ? `${c.methodBadgeCostApprox} (${directDuel.costGapPct}%)`
+                        : directDuel.method === 'pop-lcm'
+                          ? c.methodBadgePopLcm
+                          : `${c.methodBadgePopCap} (${settings.popCap})`;
+                  return (
+                    <span className="ml-1.5 rounded-xs border border-[#5A4728] bg-[#1B160D] px-1.5 py-0.5 text-[10px] font-semibold text-[#F0CA73]">
+                      {badgeText}
+                    </span>
+                  );
+                })()}
               </div>
             )}
           </div>

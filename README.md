@@ -16,16 +16,15 @@ Une **tier list des unités**. Pour chaque unité, on veut savoir :
 - Le modèle est celui de **Dawn of War IV**, pas une copie du simulateur de TWW3. Les règles du jeu priment : renforcement, équipements et armes d'escouade, armure, couvert, capacités, ressources.
 - Les catégories sont celles du jeu (`Infantry`, `Heavy infantry`, `Vehicle`, `Monster`), sans reliquats TWW3.
 
-## Méthode : des duels, dans deux modes
+## Méthode : des duels à calcul unifié (replis heuristiques)
 
-La tier list se déduit de **duels** (unité contre unité) joués par un simulateur propre à DoW4 (`src/sim/dow4Sim.ts`) :
+La tier list se déduit de **duels** (unité contre unité) joués par un simulateur propre à DoW4 (`src/sim/dow4Sim.ts`), selon un calcul unique appliqué à l'identique avec ou sans technologies de faction :
 
-| Mode | Ce qui borne chaque camp |
+| Niveau | Règle d'alignement des deux camps |
 |---|---|
-| **Limite de population** *(défaut inter-factions)* | Le coût est ignoré : chaque camp aligne autant d'exemplaires que la limite de population le permet (`200` en 1v1/2v2, `180` en 3v3) — seule devise strictement commune entre Nécrons (Dominion) et les 3 autres factions. |
-| **À ressources égales** | Les deux camps dépensent le même budget en ressources (idéal en mono-faction ou entre armées Réquisition/Énergie). Par défaut, tout duel Nécron vs autre faction bascule automatiquement en **fallback population**. |
-
-Une unité qui prend peu de population est donc alignée en plus grand nombre dans le second mode.
+| **1. Coût comparable (PPCM)** *(par défaut)* | Entre économies compatibles (non-Nécrons entre eux, ou Nécrons entre eux en Dominion) : alignement sur le PPCM exact des coûts dans la limite de pop, ou le meilleur ratio entier d'écart ≤ 10 %. Si le renforcement en combat est activé, son coût cumulé au fil du combat reste inclus dans cet écart légitime. |
+| **2. Repli Population (PPCM via PGCD)** | Pour les duels inter-économies (Nécron vs non-Nécron) ou sans alignement de coût légitime : alignement sur le PPCM exact des coûts de population (`popB / PGCD` vs `popA / PGCD`). |
+| **3. Repli Plafond de population** | Si aucun multiple commun de population ne tient dans la limite du mode (`200` en 1v1/2v2, `180` en 3v3) : chaque camp aligne le maximum permis par cette limite. |
 
 ## Données
 

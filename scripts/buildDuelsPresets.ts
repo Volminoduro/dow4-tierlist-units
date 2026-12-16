@@ -10,40 +10,46 @@ import {
   makeRawDuelPresetKey,
   packRawDuelRows,
 } from '../src/sim/duelsPresetsKey';
-import type { DuelMode, SimSettings } from '../src/types/dow4';
+import type { SimSettings } from '../src/types/dow4';
 
 interface DuelPresetSpec {
   label: string;
-  mode: DuelMode;
   popCap: 200 | 180;
   veterancyLevel: number;
   useFactionTechs: boolean;
+  includeReinforce?: boolean;
 }
 
 const PRESETS: DuelPresetSpec[] = [
-  // Limite de pop 200 (1v1/2v2) · XP 0 / 3 / 6 / 10 × Aucune / Techs max
-  { label: 'Pop 200 · XP 0 · Aucune techno', mode: 'pop', popCap: 200, veterancyLevel: 0, useFactionTechs: false },
-  { label: 'Pop 200 · XP 0 · Techs max', mode: 'pop', popCap: 200, veterancyLevel: 0, useFactionTechs: true },
-  { label: 'Pop 200 · XP 3 · Aucune techno', mode: 'pop', popCap: 200, veterancyLevel: 3, useFactionTechs: false },
-  { label: 'Pop 200 · XP 3 · Techs max', mode: 'pop', popCap: 200, veterancyLevel: 3, useFactionTechs: true },
-  { label: 'Pop 200 · XP 6 · Aucune techno', mode: 'pop', popCap: 200, veterancyLevel: 6, useFactionTechs: false },
-  { label: 'Pop 200 · XP 6 · Techs max', mode: 'pop', popCap: 200, veterancyLevel: 6, useFactionTechs: true },
-  { label: 'Pop 200 · XP 10 · Aucune techno', mode: 'pop', popCap: 200, veterancyLevel: 10, useFactionTechs: false },
-  { label: 'Pop 200 · XP 10 · Techs max', mode: 'pop', popCap: 200, veterancyLevel: 10, useFactionTechs: true },
+  // Plafond 200 pop (1v1/2v2) · XP 0 / 3 / 6 / 10 × Aucune / Techs max
+  { label: 'Unifié 200 pop · XP 0 · Aucune techno', popCap: 200, veterancyLevel: 0, useFactionTechs: false },
+  { label: 'Unifié 200 pop · XP 0 · Techs max', popCap: 200, veterancyLevel: 0, useFactionTechs: true },
+  { label: 'Unifié 200 pop · XP 3 · Aucune techno', popCap: 200, veterancyLevel: 3, useFactionTechs: false },
+  { label: 'Unifié 200 pop · XP 3 · Techs max', popCap: 200, veterancyLevel: 3, useFactionTechs: true },
+  { label: 'Unifié 200 pop · XP 6 · Aucune techno', popCap: 200, veterancyLevel: 6, useFactionTechs: false },
+  { label: 'Unifié 200 pop · XP 6 · Techs max', popCap: 200, veterancyLevel: 6, useFactionTechs: true },
+  { label: 'Unifié 200 pop · XP 10 · Aucune techno', popCap: 200, veterancyLevel: 10, useFactionTechs: false },
+  { label: 'Unifié 200 pop · XP 10 · Techs max', popCap: 200, veterancyLevel: 10, useFactionTechs: true },
 
-  // Coût égal · XP 0 / 3 / 6 / 10 × Aucune / Techs max
-  { label: 'Coût égal · XP 0 · Aucune techno', mode: 'cost', popCap: 200, veterancyLevel: 0, useFactionTechs: false },
-  { label: 'Coût égal · XP 0 · Techs max', mode: 'cost', popCap: 200, veterancyLevel: 0, useFactionTechs: true },
-  { label: 'Coût égal · XP 3 · Aucune techno', mode: 'cost', popCap: 200, veterancyLevel: 3, useFactionTechs: false },
-  { label: 'Coût égal · XP 3 · Techs max', mode: 'cost', popCap: 200, veterancyLevel: 3, useFactionTechs: true },
-  { label: 'Coût égal · XP 6 · Aucune techno', mode: 'cost', popCap: 200, veterancyLevel: 6, useFactionTechs: false },
-  { label: 'Coût égal · XP 6 · Techs max', mode: 'cost', popCap: 200, veterancyLevel: 6, useFactionTechs: true },
-  { label: 'Coût égal · XP 10 · Aucune techno', mode: 'cost', popCap: 200, veterancyLevel: 10, useFactionTechs: false },
-  { label: 'Coût égal · XP 10 · Techs max', mode: 'cost', popCap: 200, veterancyLevel: 10, useFactionTechs: true },
+  // Plafond 200 pop · Renforcement en combat actif · XP 0 × Aucune / Techs max
+  {
+    label: 'Unifié 200 pop · Renfort · XP 0 · Aucune techno',
+    popCap: 200,
+    veterancyLevel: 0,
+    useFactionTechs: false,
+    includeReinforce: true,
+  },
+  {
+    label: 'Unifié 200 pop · Renfort · XP 0 · Techs max',
+    popCap: 200,
+    veterancyLevel: 0,
+    useFactionTechs: true,
+    includeReinforce: true,
+  },
 
-  // Limite de pop 180 (3v3) · XP 0 × Aucune / Techs max
-  { label: 'Pop 180 (3v3) · XP 0 · Aucune techno', mode: 'pop', popCap: 180, veterancyLevel: 0, useFactionTechs: false },
-  { label: 'Pop 180 (3v3) · XP 0 · Techs max', mode: 'pop', popCap: 180, veterancyLevel: 0, useFactionTechs: true },
+  // Plafond 180 pop (3v3) · XP 0 × Aucune / Techs max
+  { label: 'Unifié 180 pop (3v3) · XP 0 · Aucune techno', popCap: 180, veterancyLevel: 0, useFactionTechs: false },
+  { label: 'Unifié 180 pop (3v3) · XP 0 · Techs max', popCap: 180, veterancyLevel: 0, useFactionTechs: true },
 ];
 
 function main() {
@@ -59,10 +65,10 @@ function main() {
     const pStart = Date.now();
     const settings: SimSettings = {
       ...DEFAULT_SETTINGS,
-      mode: spec.mode,
       popCap: spec.popCap,
       veterancyLevel: spec.veterancyLevel,
       useFactionTechs: spec.useFactionTechs,
+      includeReinforce: spec.includeReinforce ?? false,
       disabledTechIds: [],
     };
     const key = makeRawDuelPresetKey(settings);

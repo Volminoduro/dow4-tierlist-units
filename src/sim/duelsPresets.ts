@@ -14,7 +14,7 @@ const unpackedCache = new Map<string, RawDuelRowData[]>();
 /**
  * Retourne instantanément (< 1 ms) le résultat pré-calculé de la matrice de duels
  * si la configuration courante correspond à un preset stocké dans duelsPresets.json
- * (ex. Aucune techno / Techs max, Limite de pop / Coût égal, XP 0/3/6/10, 200/180 pop,
+ * (calcul unifié, Aucune techno / Techs max, XP 0/3/6/10, 200/180 pop, renforcement actif/inactif,
  * quelle que soit la vue d'équipement Base/Meilleur/Tous ou la portée Globale/Armure).
  *
  * Retourne `null` pour toute configuration personnalisée (cases techno décochées individuellement,

@@ -8,7 +8,7 @@ export type UnitSize = 'Small' | 'Regular' | 'Big';
 
 export type Lang = 'fr' | 'en';
 
-export type DuelMode = 'cost' | 'pop';
+export type DuelScalingMethod = 'cost-lcm' | 'cost-approx' | 'pop-lcm' | 'pop-cap' | '1v1';
 
 export type TierGrade = 'S' | 'A' | 'B' | 'C' | 'D' | 'F';
 
@@ -103,17 +103,15 @@ export interface Dow4Unit {
 }
 
 export interface SimSettings {
-  mode: DuelMode;
   wargearMode: WargearDisplayMode; // 'base' | 'best' | 'all'
   veterancyLevel: number;     // Niveau de vétérance / XP (0 à 10) : +10 % PV / niv. (toutes factions) + +5 % DPS / niv. (Space Marines)
-  necronPopFallback: boolean; // En mode coût égal, bascule sur la population pour les duels Nécron vs autres factions
   useFactionTechs: boolean;   // Active les technologies d'amélioration de faction (recherches de bâtiment)
   disabledTechIds: string[];  // IDs de technologies désactivées individuellement
   powerWeight: number;      // Requisition per 1 Power (default 15)
   dominionWeight: number;   // Requisition per 1 Dominion (default 20)
   upkeepMinutes: number;    // Upkeep horizon in minutes (default 0)
-  includeReinforce: boolean;// Factor 1 full squad reinforcement cost into effective cost
-  popCap: 200 | 180;        // 200 (1v1/2v2) or 180 (3v3)
+  includeReinforce: boolean;// Active le renforcement / réparation en cours de duel (coût cumulé inclus dans l'écart)
+  popCap: 200 | 180;        // Plafond & repli de population : 200 (1v1/2v2) ou 180 (3v3)
   useCover: boolean;        // Cover available for eligible infantry holding position
   useFactionPassives: boolean; // Armour of Contempt & Necron Reanimation (Members return)
   startDistance: number;    // Starting duel distance (default 80)
@@ -169,6 +167,16 @@ export interface DetailedDuelResult {
   damageDealtB: number;
   reanimatedA: number;
   reanimatedB: number;
+  reinforcedA: number;
+  reinforcedB: number;
+  method: DuelScalingMethod;
+  initialCostA: number;
+  initialCostB: number;
+  reinforceCostA: number;
+  reinforceCostB: number;
+  totalCostA: number;
+  totalCostB: number;
+  costGapPct: number;
   usedPopFallback?: boolean;
   trace: DuelTracePoint[];
 }

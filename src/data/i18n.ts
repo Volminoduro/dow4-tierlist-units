@@ -10,10 +10,13 @@ export interface CopyDict {
   navMethod: string;
   allFactions: string;
   duelModeTitle: string;
-  modeCost: string;
-  modePop: string;
-  modeCostDesc: string;
-  modePopDesc: string;
+  duelRuleCost: string;
+  duelRulePop: string;
+  duelRuleCap: string;
+  methodBadgeCostLcm: string;
+  methodBadgeCostApprox: string;
+  methodBadgePopLcm: string;
+  methodBadgePopCap: string;
   wargearModeTitle: string;
   wargearBase: string;
   wargearBest: string;
@@ -33,9 +36,6 @@ export interface CopyDict {
   useCoverLabel: string;
   usePassivesLabel: string;
   includeReinforceLabel: string;
-  necronPopFallbackLabel: string;
-  necronFallbackNote: string;
-  fallbackPopBadge: string;
   useFactionTechsLabel: string;
   bestLoadoutBadge: string;
   abilityOnlyTag: string;
@@ -85,17 +85,20 @@ export const COPY: Record<Lang, CopyDict> = {
     navBattle: 'Combat',
     navMethod: 'Méthode',
     allFactions: 'Toutes les factions',
-    duelModeTitle: 'Mode de simulation',
-    modeCost: 'Coût égal',
-    modePop: 'Limite de pop',
-    modeCostDesc: 'Chaque camp dépense le même budget en ressources équivalentes.',
-    modePopDesc: 'Coût ignoré : chaque camp aligne le maximum permis par la limite de population.',
+    duelModeTitle: 'Calcul des duels',
+    duelRuleCost: 'Coût PPCM (écart ≤ 10 %, renfort inclus) entre économies compatibles.',
+    duelRulePop: 'Repli PPCM pop. (PGCD) pour Nécron vs autres ou coût incomparable.',
+    duelRuleCap: 'Repli plafond pop. si aucun multiple commun ne tient.',
+    methodBadgeCostLcm: 'Coût PPCM',
+    methodBadgeCostApprox: 'Coût ≈',
+    methodBadgePopLcm: 'Pop PPCM',
+    methodBadgePopCap: 'Repli pop max',
     wargearModeTitle: 'Équipement (Wargear)',
     wargearBase: 'Base',
     wargearBest: 'Meilleur',
     wargearAll: 'Tous',
     wargearBaseDesc: 'Évalue uniquement l’armement de base de chaque unité.',
-    wargearBestDesc: 'Ne garde que le meilleur équipement par unité selon le mode actif.',
+    wargearBestDesc: 'Ne garde que le meilleur équipement par unité.',
     wargearAllDesc: 'Affiche la version de base et chaque variante d’équipement simulable.',
     armourFilterTitle: 'Catégorie d’armure',
     allCategories: 'Toutes',
@@ -105,13 +108,10 @@ export const COPY: Record<Lang, CopyDict> = {
     powerWeightLabel: '1 Énergie = Réq.',
     dominionWeightLabel: '1 Dominion = Réq.',
     upkeepMinutesLabel: 'Entretien (minutes)',
-    popCapLabel: 'Limite de population',
+    popCapLabel: 'Plafond / repli de population',
     useCoverLabel: 'Couvert d’infanterie actif',
     usePassivesLabel: 'Passifs (AoC & Réanimation)',
-    includeReinforceLabel: 'Inclure 1 renfort complet',
-    necronPopFallbackLabel: 'Fallback pop. (Nécron vs autres)',
-    necronFallbackNote: 'Économie Dominion incomparable à Réq./Énergie : les duels Nécron vs autres factions basculent automatiquement sur la population.',
-    fallbackPopBadge: 'Fallback pop.',
+    includeReinforceLabel: 'Renforcement en combat (coût cumulé)',
     useFactionTechsLabel: 'Technologies de faction (recherches)',
     bestLoadoutBadge: 'Meilleur',
     abilityOnlyTag: 'Capacité / Aura',
@@ -159,17 +159,20 @@ export const COPY: Record<Lang, CopyDict> = {
     navBattle: 'Army Battle',
     navMethod: 'Methodology',
     allFactions: 'All Factions',
-    duelModeTitle: 'Simulation Mode',
-    modeCost: 'Equal Cost',
-    modePop: 'Pop Cap',
-    modeCostDesc: 'Both sides spend the same equivalent resource budget.',
-    modePopDesc: 'Resource costs ignored: each side fields up to the population cap.',
+    duelModeTitle: 'Duel Scaling',
+    duelRuleCost: 'Cost LCM (≤ 10% gap, live reinforce included) across compatible economies.',
+    duelRulePop: 'Pop LCM (GCD) fallback for Necron vs others or unmatched costs.',
+    duelRuleCap: 'Pop cap fallback if no common multiple fits.',
+    methodBadgeCostLcm: 'Cost LCM',
+    methodBadgeCostApprox: 'Cost ≈',
+    methodBadgePopLcm: 'Pop LCM',
+    methodBadgePopCap: 'Pop Cap fallback',
     wargearModeTitle: 'Squad Wargear',
     wargearBase: 'Base',
     wargearBest: 'Best',
     wargearAll: 'All',
     wargearBaseDesc: 'Evaluates only each unit’s default loadout.',
-    wargearBestDesc: 'Keeps only the top-performing loadout per unit for the active mode.',
+    wargearBestDesc: 'Keeps only the top-performing loadout per unit.',
     wargearAllDesc: 'Displays default loadouts alongside every simulatable wargear variant.',
     armourFilterTitle: 'Armour Class',
     allCategories: 'All',
@@ -179,13 +182,10 @@ export const COPY: Record<Lang, CopyDict> = {
     powerWeightLabel: '1 Power = Req.',
     dominionWeightLabel: '1 Dominion = Req.',
     upkeepMinutesLabel: 'Upkeep horizon (min)',
-    popCapLabel: 'Population Cap',
+    popCapLabel: 'Population Cap / Fallback',
     useCoverLabel: 'Infantry Cover active',
     usePassivesLabel: 'Faction Passives (AoC & Reanim.)',
-    includeReinforceLabel: 'Include 1 full reinforcement',
-    necronPopFallbackLabel: 'Pop fallback (Necron vs others)',
-    necronFallbackNote: 'Dominion economy is not directly comparable to Req./Power: Necron vs non-Necron duels automatically fall back to population.',
-    fallbackPopBadge: 'Pop fallback',
+    includeReinforceLabel: 'In-combat reinforcement (live cost)',
     useFactionTechsLabel: 'Faction Research Techs',
     bestLoadoutBadge: 'Best',
     abilityOnlyTag: 'Ability / Aura',

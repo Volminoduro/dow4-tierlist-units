@@ -659,18 +659,18 @@ export function TierListView({
                             </div>
                           </div>
 
-                          {/* Band 4: Footer — Pop/Cost + Top Usage + Fixed-width Win Rate */}
+                          {/* Band 4: Footer — Cost + Pop + Top Usage + Fixed-width Win Rate */}
                           <div className="mt-1.5 pt-1.5 border-t border-[#232220] flex items-center justify-between gap-2 text-[11px] leading-none">
-                            {settings.mode === 'cost' ? (
+                            <span className="inline-flex items-center gap-2 min-w-0 truncate">
                               <CostWithIcons variant={v} />
-                            ) : (
-                              <span className="inline-flex items-center gap-1 font-mono-num text-[#C5C1B8] min-w-0 truncate">
-                                <GameSprite spriteId="u15" className="w-3 h-3 opacity-90 shrink-0" />
-                                <span className="truncate">
-                                  {sum?.popSlots ?? 1}× ({u.pop === 0 ? 'Cmd' : isCommander(u) ? `${u.pop}·Cmd` : u.pop})
-                                </span>
+                              <span
+                                className="inline-flex items-center gap-0.5 font-mono-num text-[10px] text-[#8E8A82] shrink-0"
+                                title={lang === 'fr' ? 'Population' : 'Population'}
+                              >
+                                <GameSprite spriteId="u15" className="w-2.5 h-2.5 opacity-80 shrink-0" />
+                                <span>{u.pop === 0 ? 'Cmd' : u.pop}</span>
                               </span>
-                            )}
+                            </span>
                             <span className="inline-flex items-center gap-1.5 shrink-0">
                               <span className="text-[10px] text-[#949088] truncate max-w-[74px] text-right">
                                 {topUsage}

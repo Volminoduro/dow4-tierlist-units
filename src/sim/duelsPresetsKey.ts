@@ -1,7 +1,7 @@
 import type { ArmourType, Dow4Unit, DuelOpponentResult, SimSettings } from '../types/dow4';
 import type { RawDuelRowData } from './dow4Sim';
 
-export const DUELS_PRESETS_VERSION = 1;
+export const DUELS_PRESETS_VERSION = 2;
 
 const ARMOUR_ORDER: readonly ArmourType[] = ['Infantry', 'Heavy infantry', 'Vehicle', 'Monster'];
 
@@ -41,9 +41,7 @@ export function makeRawDuelPresetKey(s: SimSettings): string {
   const disabled = s.useFactionTechs ? [...(s.disabledTechIds || [])].sort().join(',') : '';
   return [
     `v${DUELS_PRESETS_VERSION}`,
-    `m=${s.mode}`,
     `p=${s.popCap}`,
-    `nf=${s.necronPopFallback ? 1 : 0}`,
     `t=${s.useFactionTechs ? 1 : 0}:${disabled}`,
     `vet=${s.veterancyLevel}`,
     `pw=${s.powerWeight}`,
