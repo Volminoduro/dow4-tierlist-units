@@ -668,17 +668,34 @@ export function TierListView({
                               )}
                             </div>
 
-                            {/* Band 3: Armour · Shield · Models (flex-aligned baseline) */}
-                            <div className="flex items-center gap-1.5 h-[15px] text-[10.5px] leading-none text-[#9A968E] min-w-0">
-                              <span className="truncate">{labelArmour(u.armourType, lang, true)}</span>
-                              <span aria-hidden="true" className="text-[#4A4844] shrink-0">·</span>
-                              <span className="inline-flex items-center gap-0.5 font-mono-num shrink-0">
-                                <GameSprite spriteId="u42" className="w-2.5 h-2.5 opacity-85 shrink-0" />
-                                <span>{v.effectiveArmour}</span>
+                            {/* Band 3: EHP · DPS CAC · DPS Distance */}
+                            <div className="flex items-center gap-2 h-[15px] text-[10.5px] leading-none font-mono-num text-[#B5B1A8] min-w-0">
+                              <span
+                                className="inline-flex items-center gap-0.5 shrink-0"
+                                title={lang === 'fr' ? 'PV effectifs (EHP)' : 'Effective HP (EHP)'}
+                              >
+                                <GameSprite spriteId="u46" className="w-2.5 h-2.5 opacity-85 shrink-0" />
+                                <span className="text-[#DCD8CE]">{(sum?.ehp ?? v.effectiveHp).toLocaleString()}</span>
                               </span>
                               <span aria-hidden="true" className="text-[#4A4844] shrink-0">·</span>
-                              <span className="font-mono-num shrink-0">
-                                {v.effectiveModels} {lang === 'fr' ? 'fig.' : 'mod.'}
+                              <span
+                                className="inline-flex items-center gap-0.5 shrink-0"
+                                title={lang === 'fr' ? 'DPS corps à corps' : 'Melee DPS'}
+                              >
+                                <GameSprite spriteId="u50" className="w-2.5 h-2.5 opacity-85 shrink-0" />
+                                <span className={v.effectiveMeleeDps > 0 ? 'text-[#DCD8CE]' : 'text-[#6A665E]'}>
+                                  {v.effectiveMeleeDps > 0 ? Math.round(v.effectiveMeleeDps) : '—'}
+                                </span>
+                              </span>
+                              <span aria-hidden="true" className="text-[#4A4844] shrink-0">·</span>
+                              <span
+                                className="inline-flex items-center gap-0.5 shrink-0"
+                                title={lang === 'fr' ? 'DPS à distance' : 'Ranged DPS'}
+                              >
+                                <GameSprite spriteId="u51" className="w-2.5 h-2.5 opacity-85 shrink-0" />
+                                <span className={v.effectiveRangedDps > 0 ? 'text-[#DCD8CE]' : 'text-[#6A665E]'}>
+                                  {v.effectiveRangedDps > 0 ? Math.round(v.effectiveRangedDps) : '—'}
+                                </span>
                               </span>
                             </div>
                           </div>
