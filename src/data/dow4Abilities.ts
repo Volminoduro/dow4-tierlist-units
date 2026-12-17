@@ -459,13 +459,21 @@ const WARGEAR_ACTIVE_ABILITIES: Record<string, ActiveAbilitySpec> = {
 /** Retourne vrai si l'équipement débloque une capacité active ou passive simulée (ex. Helix Gauntlet). */
 export function hasSimulatedWargearAbility(wgName: string): boolean {
   const key = wgName.trim().toLowerCase();
-  return key === 'helix gauntlet' || key in WARGEAR_ACTIVE_ABILITIES;
+  if (key === 'helix gauntlet' || key in WARGEAR_ACTIVE_ABILITIES) return true;
+  if (key.includes(' + ')) {
+    return key.split(' + ').some((part) => {
+      const clean = part.replace(/\s*×\d+$/, '').trim();
+      return clean === 'helix gauntlet' || clean in WARGEAR_ACTIVE_ABILITIES;
+    });
+  }
+  return false;
 }
 
 /** Retourne l'intervalle de régénération de figurine gratuit apporté par un équipement (ex. Helix Gauntlet = 9 s). */
 export function getWargearRegenModelSec(wgName: string | null | undefined): number | null {
   if (!wgName) return null;
-  if (wgName.trim().toLowerCase() === 'helix gauntlet') return 9;
+  const key = wgName.trim().toLowerCase();
+  if (key === 'helix gauntlet' || key.includes('helix gauntlet')) return 9;
   return null;
 }
 
@@ -474,14 +482,29 @@ export function getWargearRegenModelSec(wgName: string | null | undefined): numb
  */
 export function getUnitActiveAbilities(u: Dow4Unit, wargearIdx = -1): ActiveAbilitySpec[] {
   const list: ActiveAbilitySpec[] = [];
+  const seen = new Set<string>();
+  const pushUnique = (ab: ActiveAbilitySpec) => {
+    if (seen.has(ab.id)) return;
+    seen.add(ab.id);
+    list.push(ab);
+  };
+
   const innate = INNATE_ABILITIES_BY_SLUG[u.slug];
   if (innate) {
-    for (const ab of innate) list.push(ab);
+    for (const ab of innate) pushUnique(ab);
   }
   if (wargearIdx >= 0 && wargearIdx < u.wargear.length) {
-    const wgKey = u.wargear[wargearIdx].name.trim().toLowerCase();
-    const wgAb = WARGEAR_ACTIVE_ABILITIES[wgKey];
-    if (wgAb) list.push(wgAb);
+    const wg = u.wargear[wargearIdx];
+    const parts =
+      wg.combinedFrom && wg.combinedFrom.length > 0
+        ? wg.combinedFrom
+            .map((r) => u.wargear[r.idx]?.name)
+            .filter((n): n is string => Boolean(n))
+        : [wg.name];
+    for (const name of parts) {
+      const wgAb = WARGEAR_ACTIVE_ABILITIES[name.trim().toLowerCase()];
+      if (wgAb) pushUnique(wgAb);
+    }
   }
   return list;
 }

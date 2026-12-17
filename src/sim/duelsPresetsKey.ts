@@ -1,7 +1,7 @@
 import type { ArmourType, Dow4Unit, DuelOpponentResult, SimSettings } from '../types/dow4';
 import type { RawDuelRowData } from './dow4Sim';
 
-export const DUELS_PRESETS_VERSION = 3;
+export const DUELS_PRESETS_VERSION = 5;
 
 const ARMOUR_ORDER: readonly ArmourType[] = ['Infantry', 'Heavy infantry', 'Vehicle', 'Monster'];
 

@@ -150,11 +150,26 @@ export const USAGE_KEYS: UsageKey[] = [
 
 export const TIER_ORDER: TierGrade[] = ['S', 'A', 'B', 'C', 'D', 'F'];
 
-export const TIER_STYLE: Record<TierGrade, { bg: string; border: string; text: string; descFr: string; descEn: string }> = {
+export const TIER_STYLE: Record<
+  TierGrade,
+  {
+    bg: string;
+    border: string;
+    text: string;
+    pctRange: string;
+    topLabelFr: string;
+    topLabelEn: string;
+    descFr: string;
+    descEn: string;
+  }
+> = {
   S: {
     bg: 'bg-gradient-to-b from-[#33240C] to-[#1A1307]',
     border: 'border-[#C99B3B]/50',
     text: 'text-[#F0CA73]',
+    pctRange: '≥ P88',
+    topLabelFr: 'Top 12 %',
+    topLabelEn: 'Top 12%',
     descFr: 'Dominante · rentabilité exceptionnelle',
     descEn: 'Dominant · exceptional efficiency',
   },
@@ -162,6 +177,9 @@ export const TIER_STYLE: Record<TierGrade, { bg: string; border: string; text: s
     bg: 'bg-gradient-to-b from-[#0E291F] to-[#081712]',
     border: 'border-emerald-500/40',
     text: 'text-emerald-300',
+    pctRange: 'P68–87',
+    topLabelFr: 'Top 32 %',
+    topLabelEn: 'Top 32%',
     descFr: 'Très solide · pilier de liste',
     descEn: 'Strong · reliable army staple',
   },
@@ -169,6 +187,9 @@ export const TIER_STYLE: Record<TierGrade, { bg: string; border: string; text: s
     bg: 'bg-gradient-to-b from-[#112433] to-[#0A151E]',
     border: 'border-sky-500/35',
     text: 'text-sky-300',
+    pctRange: 'P45–67',
+    topLabelFr: 'Haut-milieu',
+    topLabelEn: 'Upper mid',
     descFr: 'Équilibrée · efficace dans son rôle',
     descEn: 'Balanced · solid in role',
   },
@@ -176,6 +197,9 @@ export const TIER_STYLE: Record<TierGrade, { bg: string; border: string; text: s
     bg: 'bg-gradient-to-b from-[#1C2029] to-[#12151C]',
     border: 'border-stone-500/35',
     text: 'text-stone-300',
+    pctRange: 'P25–44',
+    topLabelFr: 'Milieu',
+    topLabelEn: 'Mid',
     descFr: 'Situationnelle · dépend du matchup',
     descEn: 'Situational · matchup dependent',
   },
@@ -183,6 +207,9 @@ export const TIER_STYLE: Record<TierGrade, { bg: string; border: string; text: s
     bg: 'bg-gradient-to-b from-[#2E1B0E] to-[#190F08]',
     border: 'border-orange-500/35',
     text: 'text-orange-300',
+    pctRange: 'P10–24',
+    topLabelFr: 'Bas',
+    topLabelEn: 'Lower',
     descFr: 'Sous-optimale · coûteuse pour son impact',
     descEn: 'Sub-optimal · costly for its impact',
   },
@@ -190,6 +217,9 @@ export const TIER_STYLE: Record<TierGrade, { bg: string; border: string; text: s
     bg: 'bg-gradient-to-b from-[#2F1013] to-[#19090B]',
     border: 'border-red-500/40',
     text: 'text-red-400',
+    pctRange: '< P10',
+    topLabelFr: 'Bas 10 %',
+    topLabelEn: 'Bottom 10%',
     descFr: 'Faible en duel direct / utilitaire pur',
     descEn: 'Weak in direct duels / pure utility',
   },

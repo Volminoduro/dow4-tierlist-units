@@ -16,7 +16,7 @@ import {
   formatWargearDeltas,
   getWargearColumns,
   getWargearInfo,
-  type WargearColumnRule,
+  type WargearColumn,
 } from '../data/dow4WargearMeta';
 import { COPY } from '../data/i18n';
 import {
@@ -31,7 +31,12 @@ import {
   planDuel,
   simulateDuel,
 } from '../sim/dow4Sim';
-import type { Dow4Unit, Lang, SimSettings, UnitDuelSummary } from '../types/dow4';
+import {
+  composeWargearSelection,
+  findMatchingWargearIdx,
+  getSelectionFromWargearIdx,
+} from '../sim/wargearLoadout';
+import type { Dow4Unit, Lang, SimSettings, UnitDuelSummary, WargearComponentRef } from '../types/dow4';
 import { GameSprite, ResourceIcon, RoleIcon, TechIcon, UnitPortrait } from './RoleIcon';
 
 interface UnitDetailDrawerProps {
@@ -81,6 +86,11 @@ export function UnitDetailDrawer({
 }: UnitDetailDrawerProps) {
   const c = COPY[lang];
   const [inspectedWg, setInspectedWg] = useState<{ unitId: string; idx: number } | null>(null);
+  const [customSelState, setCustomSelState] = useState<{
+    unitId: string;
+    variantId: string;
+    refs: WargearComponentRef[];
+  } | null>(null);
 
   const unitById = useMemo(
     () => Object.fromEntries(allUnits.map((u) => [u.id, u])),
@@ -95,6 +105,33 @@ export function UnitDetailDrawer({
       : -1;
   const activeVariantId = unit ? makeVariantId(unit.id, activeWargearIdx) : null;
 
+  // Sélection atomique active (synchronisée avec `selectedVariantId`, ou personnalisée ex. 2× Particle Caster + Undying Legions I)
+  const isCustomActive = Boolean(
+    unit &&
+      activeVariantId &&
+      customSelState &&
+      customSelState.unitId === unit.id &&
+      customSelState.variantId === activeVariantId
+  );
+  const activeSelection: WargearComponentRef[] = useMemo(() => {
+    if (!unit) return [];
+    if (isCustomActive && customSelState) return customSelState.refs;
+    return getSelectionFromWargearIdx(unit, activeWargearIdx);
+  }, [unit, isCustomActive, customSelState, activeWargearIdx]);
+
+  const customComposedWg = useMemo(() => {
+    if (!unit || !isCustomActive) return null;
+    return composeWargearSelection(unit, activeSelection);
+  }, [unit, isCustomActive, activeSelection]);
+
+  // Unité transitoire utilisée pour les calculs live quand une combinaison personnalisée intermédiaire est active
+  const evalUnit: Dow4Unit | null = useMemo(() => {
+    if (!unit) return null;
+    if (!customComposedWg) return unit;
+    return { ...unit, wargear: [...unit.wargear, customComposedWg] };
+  }, [unit, customComposedWg]);
+  const evalWargearIdx = customComposedWg && unit ? unit.wargear.length : activeWargearIdx;
+
   const parsedPin = pinnedVariantId ? parseVariantId(pinnedVariantId) : null;
   const pinnedUnit =
     parsedPin && activeVariantId && pinnedVariantId !== activeVariantId
@@ -107,26 +144,26 @@ export function UnitDetailDrawer({
   const pinnedActiveVariantId = pinnedUnit ? makeVariantId(pinnedUnit.id, pinnedWargearIdx) : null;
 
   const directDuel = useMemo(() => {
-    if (!unit || !pinnedUnit) return null;
-    const costA = computeEffectiveCost(unit, settings, activeWargearIdx);
+    if (!evalUnit || !pinnedUnit) return null;
+    const costA = computeEffectiveCost(evalUnit, settings, evalWargearIdx);
     const costB = computeEffectiveCost(pinnedUnit, settings, pinnedWargearIdx);
-    const plan = planDuel(unit, pinnedUnit, settings, costA, costB);
+    const plan = planDuel(evalUnit, pinnedUnit, settings, costA, costB);
     if (!plan) return null;
-    return simulateDuel(unit, pinnedUnit, plan, settings, {
-      wargearA: activeWargearIdx,
+    return simulateDuel(evalUnit, pinnedUnit, plan, settings, {
+      wargearA: evalWargearIdx,
       wargearB: pinnedWargearIdx,
     });
-  }, [unit, pinnedUnit, activeWargearIdx, pinnedWargearIdx, settings]);
+  }, [evalUnit, pinnedUnit, evalWargearIdx, pinnedWargearIdx, settings]);
 
-  if (!unit || !activeVariantId) return null;
+  if (!unit || !evalUnit || !activeVariantId) return null;
 
   const sum = summaries[activeVariantId] || summaries[unit.id];
   const pinnedSum = pinnedActiveVariantId ? summaries[pinnedActiveVariantId] || summaries[pinnedUnit!.id] : null;
   const fm = FACTIONS[unit.faction];
   const ts = TIER_STYLE[sum?.tier || 'C'];
   const isPinned = pinnedVariantId === activeVariantId;
-  const activeWg = activeWargearIdx >= 0 ? unit.wargear[activeWargearIdx] : null;
-  const eff = getEffectiveUnitProfile(unit, settings, activeWargearIdx);
+  const activeWg = customComposedWg ?? (activeWargearIdx >= 0 ? unit.wargear[activeWargearIdx] : null);
+  const eff = getEffectiveUnitProfile(evalUnit, settings, evalWargearIdx);
   const pinnedEff = pinnedUnit ? getEffectiveUnitProfile(pinnedUnit, settings, pinnedWargearIdx) : null;
 
   const sortedUsages = USAGE_KEYS.slice().sort(
@@ -135,24 +172,89 @@ export function UnitDetailDrawer({
   const topUsages = sortedUsages.slice(0, 3);
   const otherUsages = sortedUsages.slice(3);
 
-  const baseCost = computeBaseCost(unit, settings, activeWargearIdx);
-  const ehp = computeEffectiveHp(unit, settings, activeWargearIdx);
+  const baseCost = computeBaseCost(evalUnit, settings, evalWargearIdx);
+  const ehp = computeEffectiveHp(evalUnit, settings, evalWargearIdx);
   const bestForThisUnit = bestVariantByUnit[unit.id] || unit.id;
   const applicableTechs = getApplicableUnitTechs(unit);
   const activeTechIdSet = new Set(eff.techMods.appliedTechIds);
   const wargearCols = getWargearColumns(unit);
+  const atomicWargearCount = wargearCols.reduce((acc, col) => acc + col.items.length, 0);
+  const combinedPresets = unit.wargear
+    .map((wg, idx) => ({ wg, idx }))
+    .filter(({ wg }) => Boolean(wg.combinedFrom && wg.combinedFrom.length > 0));
+
   const inspectedIdx =
     inspectedWg && inspectedWg.unitId === unit.id && inspectedWg.idx < unit.wargear.length
       ? inspectedWg.idx
-      : activeWargearIdx >= 0
-        ? activeWargearIdx
-        : null;
+      : activeSelection.length > 0
+        ? activeSelection[0].idx
+        : activeWargearIdx >= 0
+          ? activeWargearIdx
+          : null;
 
-  const ruleBadge = (rule: WargearColumnRule) => {
-    switch (rule) {
+  const applySelection = (nextRefs: WargearComponentRef[]) => {
+    const cleaned = nextRefs.filter((r) => r.slots > 0);
+    const matchedIdx = findMatchingWargearIdx(unit, cleaned);
+    if (matchedIdx !== null) {
+      setCustomSelState(null);
+      onSelectVariant(matchedIdx === -1 ? unit.id : makeVariantId(unit.id, matchedIdx));
+    } else {
+      setCustomSelState({ unitId: unit.id, variantId: activeVariantId, refs: cleaned });
+    }
+  };
+
+  const getSelectedSlots = (idx: number): number =>
+    activeSelection.find((r) => r.idx === idx)?.slots ?? 0;
+
+  const handleToggleColumnItem = (col: WargearColumn, idx: number, forcedSlots?: number) => {
+    const wg = unit.wargear[idx];
+    const maxS = wg.maxSlots ?? 1;
+    const colIdxSet = new Set(col.items.map((it) => it.idx));
+    const currentSlots = getSelectedSlots(idx);
+
+    setInspectedWg({ unitId: unit.id, idx });
+
+    // Si l'équipement n'a aucun impact combat (ex. passif pur), on l'inspecte sans écraser les autres colonnes
+    if (!hasSimulatableWargearStats(wg)) return;
+
+    let nextRefs: WargearComponentRef[];
+    if (col.rule === 'pool') {
+      // Pool commandant : cumulable
+      if (forcedSlots !== undefined) {
+        nextRefs = activeSelection.filter((r) => r.idx !== idx);
+        if (forcedSlots > 0) nextRefs.push({ idx, slots: Math.min(maxS, forcedSlots) });
+      } else if (currentSlots > 0) {
+        nextRefs = activeSelection.filter((r) => r.idx !== idx);
+      } else {
+        nextRefs = [...activeSelection, { idx, slots: maxS }];
+      }
+    } else {
+      // Colonne exclusive, chain ou independent : remplace uniquement l'élément de CETTE colonne,
+      // tout en conservant les sélections des AUTRES colonnes !
+      const others = activeSelection.filter((r) => !colIdxSet.has(r.idx));
+      if (forcedSlots !== undefined) {
+        nextRefs = forcedSlots > 0 ? [...others, { idx, slots: Math.min(maxS, forcedSlots) }] : others;
+      } else if (currentSlots > 0) {
+        nextRefs = others;
+      } else {
+        nextRefs = [...others, { idx, slots: maxS }];
+      }
+    }
+    applySelection(nextRefs);
+  };
+
+  const ruleBadge = (col: WargearColumn) => {
+    switch (col.rule) {
       case 'exclusive':
         return {
-          label: lang === 'fr' ? 'Exclusif · 1 choix' : 'Exclusive · pick 1',
+          label:
+            col.maxSlots > 1
+              ? lang === 'fr'
+                ? `Exclusif · ${col.maxSlots} slots`
+                : `Exclusive · ${col.maxSlots} slots`
+              : lang === 'fr'
+                ? 'Exclusif · 1 choix'
+                : 'Exclusive · pick 1',
           cls: 'border-[#6E2A25] bg-[#261110] text-[#E6B2AC]',
         };
       case 'chain':
@@ -162,7 +264,14 @@ export function UnitDetailDrawer({
         };
       case 'independent':
         return {
-          label: lang === 'fr' ? 'Cumulable' : 'Stackable',
+          label:
+            col.maxSlots > 1
+              ? lang === 'fr'
+                ? `Cumulable · ${col.maxSlots} slots`
+                : `Stackable · ${col.maxSlots} slots`
+              : lang === 'fr'
+                ? 'Cumulable'
+                : 'Stackable',
           cls: 'border-[#52472F] bg-[#1C1810] text-[#D8C58E]',
         };
       case 'pool':
@@ -176,7 +285,7 @@ export function UnitDetailDrawer({
 
   const unitDisplayName = getUnitName(unit, lang);
   const pinnedDisplayName = pinnedUnit ? getUnitName(pinnedUnit, lang) : '';
-  const unitAbilities = getUnitActiveAbilities(unit, activeWargearIdx);
+  const unitAbilities = getUnitActiveAbilities(evalUnit, evalWargearIdx);
 
   return (
     <aside
@@ -698,22 +807,23 @@ export function UnitDetailDrawer({
         )}
 
         {/* Wargear Upgrades — In-Game HUD Columnar Slot Display */}
-        {unit.wargear.length > 0 && (
+        {atomicWargearCount > 0 && (
           <section className="space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="font-display text-sm font-bold tracking-wider uppercase text-[#C5AC6B]">
-                {c.wargearTitle} ({unit.wargear.length})
+                {c.wargearTitle} ({atomicWargearCount})
               </h3>
               {/* Base Loadout Toggle Pill */}
               {(() => {
                 const baseSum = summaries[unit.id];
-                const isSelected = activeWargearIdx === -1;
+                const isSelected = activeSelection.length === 0;
                 const isBest = bestForThisUnit === unit.id && settings.wargearMode !== 'base';
                 return (
                   <button
                     type="button"
                     onClick={() => {
                       setInspectedWg(null);
+                      setCustomSelState(null);
                       onSelectVariant(unit.id);
                     }}
                     className={`inline-flex items-center gap-1.5 rounded-xs px-2 py-0.5 text-[11px] font-medium transition-colors cursor-pointer ${
@@ -734,6 +844,14 @@ export function UnitDetailDrawer({
               })()}
             </div>
 
+            {wargearCols.length > 1 && (
+              <p className="text-[10.5px] leading-snug text-[#8E8A82]">
+                {lang === 'fr'
+                  ? 'Les colonnes se cumulent comme en jeu : sélectionne une option par colonne et ajuste le nombre de slots.'
+                  : 'Columns stack just like in-game: pick an option per column and adjust slot counts.'}
+              </p>
+            )}
+
             {/* Columns Grid (1, 2 or 3 side-by-side in-game HUD slot columns) */}
             <div
               className={`grid gap-2 items-stretch ${
@@ -745,7 +863,7 @@ export function UnitDetailDrawer({
               }`}
             >
               {wargearCols.map((col, colIdx) => {
-                const rb = ruleBadge(col.rule);
+                const rb = ruleBadge(col);
                 return (
                   <div
                     key={col.id}
@@ -774,13 +892,19 @@ export function UnitDetailDrawer({
                     <div className="p-1.5 space-y-1 flex-1">
                       {col.items.map(({ wg, idx }, itemPos) => {
                         const simulatable = hasSimulatableWargearStats(wg);
-                        const vid = makeVariantId(unit.id, idx);
-                        const wgSum = summaries[vid];
-                        const isSelected = activeWargearIdx === idx;
+                        const maxS = wg.maxSlots ?? 1;
+                        const selectedSlots = getSelectedSlots(idx);
+                        const isSelected = selectedSlots > 0;
                         const isInspected = inspectedIdx === idx;
-                        const isBest = bestForThisUnit === vid && settings.wargearMode !== 'base';
+                        // Pour les armes multi-slots, afficher le score plein-slots si disponible
+                        const fullSlotIdx =
+                          maxS > 1 ? findMatchingWargearIdx(unit, [{ idx, slots: maxS }]) : idx;
+                        const scoreVid = makeVariantId(unit.id, fullSlotIdx ?? idx);
+                        const wgSum = summaries[scoreVid];
+                        const isBest = bestForThisUnit === scoreVid && settings.wargearMode !== 'base';
                         const info = getWargearInfo(unit, wg);
                         const deltaChips = formatWargearDeltas(info.deltas, lang);
+                        const costMult = selectedSlots > 1 ? selectedSlots : 1;
 
                         return (
                           <div key={wg.name}>
@@ -800,14 +924,18 @@ export function UnitDetailDrawer({
                               </div>
                             )}
 
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setInspectedWg({ unitId: unit.id, idx });
-                                if (simulatable) onSelectVariant(vid);
+                            <div
+                              role="button"
+                              tabIndex={0}
+                              onClick={() => handleToggleColumnItem(col, idx)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault();
+                                  handleToggleColumnItem(col, idx);
+                                }
                               }}
-                              title={`${wg.name} — ${lang === 'fr' ? info.descFr : info.descEn}`}
-                              className={`w-full rounded-xs border p-1.5 text-left transition-colors cursor-pointer space-y-1 ${
+                              title={`${wg.name}${maxS > 1 ? ` (×${maxS} slots)` : ''} — ${lang === 'fr' ? info.descFr : info.descEn}`}
+                              className={`w-full rounded-xs border p-1.5 text-left transition-colors cursor-pointer space-y-1 focus:outline-none focus-visible:ring-1 focus-visible:ring-[#C5AC6B] ${
                                 isSelected
                                   ? 'border-[#C5AC6B] bg-[#211D14] shadow-[inset_0_1px_0_rgba(197,172,107,0.2)]'
                                   : isInspected
@@ -829,6 +957,11 @@ export function UnitDetailDrawer({
                                       {isBest && <span className="text-[#C5AC6B] mr-0.5">★</span>}
                                       {wg.name}
                                     </span>
+                                    {maxS > 1 && (
+                                      <span className="font-mono-num text-[9.5px] font-bold text-[#DFC98E] bg-[#1A1710] border border-[#52472F] rounded-xs px-1 leading-4 shrink-0">
+                                        {selectedSlots}/{maxS}
+                                      </span>
+                                    )}
                                   </div>
 
                                   {/* Cost + Winrate / Cooldown Row */}
@@ -837,20 +970,23 @@ export function UnitDetailDrawer({
                                       {wg.req > 0 && (
                                         <span className="inline-flex items-center gap-0.5">
                                           <ResourceIcon kind="req" className="w-2.5 h-2.5 shrink-0" />
-                                          <span>{wg.req}</span>
+                                          <span>{wg.req * costMult}</span>
                                         </span>
                                       )}
                                       {wg.pow > 0 && (
                                         <span className="inline-flex items-center gap-0.5">
                                           <ResourceIcon kind="pow" className="w-2.5 h-2.5 shrink-0" />
-                                          <span>{wg.pow}</span>
+                                          <span>{wg.pow * costMult}</span>
                                         </span>
                                       )}
                                       {wg.dom > 0 && (
                                         <span className="inline-flex items-center gap-0.5">
                                           <ResourceIcon kind="dom" className="w-2.5 h-2.5 shrink-0" />
-                                          <span>{wg.dom}</span>
+                                          <span>{wg.dom * costMult}</span>
                                         </span>
+                                      )}
+                                      {maxS > 1 && selectedSlots <= 1 && (
+                                        <span className="text-[9px] text-[#7E7A72]">/slot</span>
                                       )}
                                     </span>
 
@@ -872,6 +1008,38 @@ export function UnitDetailDrawer({
                                 </div>
                               </div>
 
+                              {/* Sélecteur de slots (×1 / ×2 / ×3) pour les armes par figurine multi-slots */}
+                              {maxS > 1 && (
+                                <div className="flex items-center justify-between gap-1 pt-0.5">
+                                  <span className="text-[9px] text-[#8E8A82]">
+                                    {lang === 'fr' ? 'Slots :' : 'Slots:'}
+                                  </span>
+                                  <div className="inline-flex items-center gap-0.5">
+                                    {Array.from({ length: maxS }, (_, sIdx) => {
+                                      const n = sIdx + 1;
+                                      const activeN = selectedSlots === n;
+                                      return (
+                                        <button
+                                          key={n}
+                                          type="button"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            handleToggleColumnItem(col, idx, activeN ? 0 : n);
+                                          }}
+                                          className={`font-mono-num text-[9.5px] px-1.5 py-0 leading-4 rounded-xs border transition-colors cursor-pointer ${
+                                            activeN
+                                              ? 'border-[#C5AC6B] bg-[#C5AC6B]/25 text-[#F5E8C8] font-bold'
+                                              : 'border-[#2E2D2A] bg-[#0D0D0E] text-[#9A968E] hover:border-[#6A5E42] hover:text-[#ECE7DC]'
+                                          }`}
+                                        >
+                                          ×{n}
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+                              )}
+
                               {/* Compact Delta Chips (up to 3 inside slot card) */}
                               {deltaChips.length > 0 && (
                                 <div className="flex flex-wrap gap-1 font-mono-num text-[9.5px] pt-0.5">
@@ -889,7 +1057,7 @@ export function UnitDetailDrawer({
                                   ))}
                                 </div>
                               )}
-                            </button>
+                            </div>
                           </div>
                         );
                       })}
@@ -898,6 +1066,57 @@ export function UnitDetailDrawer({
                 );
               })}
             </div>
+
+            {/* Raccourcis de configurations cumulées pré-simulées (ex. Transdimensional Beamer ×3 + Undying Legions I) */}
+            {combinedPresets.length > 0 && (
+              <div className="space-y-1">
+                <div className="text-[10px] font-display uppercase tracking-wider text-[#9E937B]">
+                  {lang === 'fr' ? 'Configurations cumulées évaluées' : 'Evaluated Combined Loadouts'}
+                </div>
+                <div className="flex flex-wrap gap-1">
+                  {combinedPresets.map(({ wg, idx }) => {
+                    const vid = makeVariantId(unit.id, idx);
+                    const pSum = summaries[vid];
+                    const isSel = !isCustomActive && activeWargearIdx === idx;
+                    const isBest = bestForThisUnit === vid && settings.wargearMode !== 'base';
+                    return (
+                      <button
+                        key={vid}
+                        type="button"
+                        onClick={() => {
+                          setCustomSelState(null);
+                          setInspectedWg(null);
+                          onSelectVariant(vid);
+                        }}
+                        className={`inline-flex items-center gap-1 rounded-xs border px-1.5 py-0.5 text-[10px] transition-colors cursor-pointer ${
+                          isSel
+                            ? 'border-[#C5AC6B] bg-[#211D14] text-[#F5E8C8] font-semibold'
+                            : 'border-[#2E2D2A] bg-[#131314] text-[#B8B4AA] hover:border-[#6A5E42] hover:text-[#ECE7DC]'
+                        }`}
+                      >
+                        {isBest && <span className="text-[#C5AC6B]">★</span>}
+                        <span>{wg.name}</span>
+                        {pSum && (
+                          <span className="font-mono-num font-bold text-[#C5AC6B]">
+                            {pSum.tier}·{Math.round(pSum.winRate * 100)}%
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {isCustomActive && customComposedWg && (
+              <div className="rounded-xs border border-[#52472F] bg-[#1A1710] px-2.5 py-1.5 text-[10.5px] text-[#DFC98E] flex flex-wrap items-center justify-between gap-2">
+                <span>
+                  {lang === 'fr'
+                    ? `Configuration personnalisée active : ${customComposedWg.name} (stats & duel épinglé recalculés en direct).`
+                    : `Custom loadout active: ${customComposedWg.name} (stats & pinned duel updated live).`}
+                </span>
+              </div>
+            )}
 
             {/* Active / Inspected Wargear Detail Box */}
             {inspectedIdx !== null && unit.wargear[inspectedIdx] && (() => {

@@ -18,3 +18,6 @@ Périmètre : **tier list** (usage, coût, rentabilité), laboratoire de duels, 
   2. **Repli 1 — Population (PPCM)** : pour les duels à économies incompatibles (Nécron vs non-Nécron), ou si aucun alignement légitime par coût n'est possible, aligner les camps sur le PPCM des coûts de population (via le PGCD).
   3. **Repli 2 — Plafond de population** : si aucun commun multiple de population ne tient dans la limite de pop du mode (`200` / `180` pop), se replier sur le maximum permis par cette limite.
 - [x] Traduction des noms des unités (FR / EN) (`UNIT_NAME_FR`, `getUnitName`, recherche bilingue `matchesUnitSearch` dans toute l'interface).
+- [x] Mise à jour des données d'unités, d'équipements et des précalculs (duels + Elo) pour le **Patch 2** (17 déc. 2026 — 17 unités ajustées sur les 4 factions).
+- [x] Affichage du critère de séparation des tiers (`≥ P88`, `P68–87`…, plage de victoires et périmètre) sur chaque tuile de tier (`TierListView.tsx`).
+- [x] Correction de la gestion des équipements multi-slots (`×2`/`×3` sur Spectres Canoptek, Méganobz, Boyz Alpagueurs, Kastelan, Kataphron Breachers, Skitarii Rangers/Vanguards) et cumul multi-colonnes (`src/sim/wargearLoadout.ts`, `UnitDetailDrawer.tsx`).

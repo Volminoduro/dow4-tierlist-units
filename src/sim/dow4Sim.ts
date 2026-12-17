@@ -105,7 +105,9 @@ function isSquadSizeWargear(wg: Dow4Unit['wargear'][number]): boolean {
 }
 
 export function computeAddedModels(u: Dow4Unit, wg: Dow4Unit['wargear'][number] | null): number {
-  if (!wg || !isSquadSizeWargear(wg) || u.models <= 1 || wg.hpBonus <= 0) return 0;
+  if (!wg) return 0;
+  if (wg.modelsBonus !== undefined) return wg.modelsBonus;
+  if (!isSquadSizeWargear(wg) || u.models <= 1 || wg.hpBonus <= 0) return 0;
   const baseHpPerModel = Math.max(1, u.hp / u.models);
   return Math.max(1, Math.round(wg.hpBonus / baseHpPerModel));
 }
@@ -176,7 +178,8 @@ export function getEffectiveUnitProfile(
   if (wg) {
     if (wg.rangedByArmour) {
       rangedDps = wg.rangedByArmour[0] ?? u.rangedDps;
-      if (range <= MELEE_RANGE) range = 35;
+      if (wg.range !== undefined) range = wg.range;
+      else if (range <= MELEE_RANGE) range = 35;
     } else if (dropsRangedWeapon(wg)) {
       rangedDps = 0;
       range = MELEE_RANGE;
@@ -348,11 +351,11 @@ function getUnitCombatMeta(u: Dow4Unit): UnitCombatMeta {
   }
 
   const wgSplashKinds: WgSplashKind[] = u.wargear.map((wg) => {
-    if (isSquadSizeWargear(wg)) return 'squad';
     if (/(flamer|burna|skorcha)/i.test(wg.name)) return 'flamer';
     if (/(killkannon|belleros|plasma culverin|thump gun|rokkit|missile|grenade|stikkbomb)/i.test(wg.name)) {
       return 'blast';
     }
+    if (isSquadSizeWargear(wg)) return 'squad';
     return 'none';
   });
 
@@ -413,7 +416,12 @@ export function squadDpsVs(
     const rGrid = atkWg.rangedByArmour || (dropsRangedWeapon(atkWg) ? null : atk.rangedByArmour);
     const mGrid = atkWg.meleeByArmour || atk.meleeByArmour;
     const hasMeleeGrid = Boolean(mGrid && mGrid.some((v) => v > 0));
-    const effRange = atkWg.rangedByArmour && atk.range <= MELEE_RANGE ? 35 : Math.max(MELEE_RANGE, atk.range);
+    const effRange =
+      atkWg.range !== undefined
+        ? Math.max(MELEE_RANGE, atkWg.range)
+        : atkWg.rangedByArmour && atk.range <= MELEE_RANGE
+          ? 35
+          : Math.max(MELEE_RANGE, atk.range);
 
     if (rGrid && dist <= effRange && (!inMelee || !hasMeleeGrid)) {
       let base = (rGrid[gridArmourIdx] ?? 0) * atkTech.rangedDpsMult * atkCoverBonus;

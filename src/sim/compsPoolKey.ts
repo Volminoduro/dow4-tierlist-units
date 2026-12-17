@@ -1,8 +1,8 @@
 import type { CompMetaSnapshot, RankedArmyComp } from './compOptimizer';
 import type { ArmyConstraints, SimSettings } from '../types/dow4';
 
-/** Version du format / simulateur pour invalider automatiquement les caches obsolètes. */
-export const COMPS_POOL_VERSION = 3;
+/** Version du format / simulateur pour invalider automatiquement les caches obsolètes (Patch 2 + multi-slots). */
+export const COMPS_POOL_VERSION = 5;
 
 export interface SerializedCompMetaSnapshot
   extends Omit<CompMetaSnapshot, 'constraints' | 'allComps'> {

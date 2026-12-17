@@ -41,6 +41,11 @@ export interface WeaponProfile {
 
 export type WargearCategory = 'weapon' | 'squad_size' | 'defense' | 'mobility' | 'active' | 'passive';
 
+export interface WargearComponentRef {
+  idx: number;
+  slots: number;
+}
+
 export interface WargearOption {
   name: string;
   req: number;
@@ -50,6 +55,15 @@ export interface WargearOption {
   armBonus: number;
   rangedByArmour: number[] | null;
   meleeByArmour: number[] | null;
+  range?: number;
+  /** Nombre max d'emplacements achetables pour une arme par figurine (ex. 3 sur Spectres Canoptek, 2 sur Boyz Alpagueurs). */
+  maxSlots?: number;
+  /** Vrai si l'arme remplace l'armement de toute l'escouade (et s'adapte donc aux figurines ajoutées par Effectif). */
+  wholeSquadSwap?: boolean;
+  /** Nombre exact de figurines ajoutées (utile pour les combinaisons Boss Nob + Mobbin' Up). */
+  modelsBonus?: number;
+  /** Présent sur les variantes synthétiques combinées (ex. Transdimensional Beamer ×3 + Undying Legions I). */
+  combinedFrom?: WargearComponentRef[];
   category?: WargearCategory;
   iconSprite?: string;
   iconPath?: string;

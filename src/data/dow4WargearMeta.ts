@@ -92,6 +92,13 @@ const CURATED_WARGEAR: Record<string, WargearCuratedMeta> = {
     cooldownSec: 60,
     installTimeSec: 15,
   },
+  'combi-plasma': {
+    category: 'weapon',
+    iconSprite: 'u6',
+    descFr: 'Remplace le fusil sniper par un Combi-Plasma polyvalent haute pénétration avec tir surchargé (recharge 40 s, Patch 2).',
+    descEn: 'Replaces the sniper rifle with a high-AP Combi-Plasma featuring an overcharged shot ability (40 s cooldown, Patch 2).',
+    cooldownSec: 40,
+  },
   'multi-spectrum array': {
     category: 'passive',
     iconSprite: 'u30',
@@ -422,9 +429,11 @@ export function computeWargearDeltas(unit: Dow4Unit, wg: WargearOption): Wargear
 
   const isSquadSize = /mobbin' up|undying legions|force augmentation|boss nob/i.test(wg.name);
   const modelsDelta =
-    isSquadSize && unit.models > 1 && wg.hpBonus > 0
-      ? Math.max(1, Math.round(wg.hpBonus / Math.max(1, unit.hp / unit.models)))
-      : 0;
+    wg.modelsBonus !== undefined
+      ? wg.modelsBonus
+      : isSquadSize && unit.models > 1 && wg.hpBonus > 0
+        ? Math.max(1, Math.round(wg.hpBonus / Math.max(1, unit.hp / unit.models)))
+        : 0;
 
   return {
     modelsDelta,
@@ -492,9 +501,52 @@ function buildFallbackDescription(
 
 /** Retourne les métadonnées enrichies (icône officielle, catégorie, cooldown, description et deltas chiffrés) d'un équipement. */
 export function getWargearInfo(unit: Dow4Unit, wg: WargearOption): ResolvedWargearInfo {
+  const deltas = computeWargearDeltas(unit, wg);
+
+  // Variante combinée (ex. Transdimensional Beamer ×3 + Undying Legions I)
+  if (wg.combinedFrom && wg.combinedFrom.length > 0) {
+    const primaryComp = unit.wargear[wg.combinedFrom[0].idx];
+    const primaryKey = primaryComp?.name.trim().toLowerCase() ?? '';
+    const primaryCurated = CURATED_WARGEAR[primaryKey];
+    const iconSprite =
+      wg.iconSprite ?? primaryCurated?.iconSprite ?? (primaryComp ? inferIconSprite(primaryComp.name, primaryComp) : 'u12');
+    const category: WargearCategory = primaryCurated?.category ?? (primaryComp ? inferCategory(primaryComp.name, primaryComp) : 'weapon');
+    const partsLabel = wg.combinedFrom
+      .map((r) => {
+        const comp = unit.wargear[r.idx];
+        if (!comp) return '';
+        return r.slots > 1 ? `${r.slots}× ${comp.name}` : comp.name;
+      })
+      .filter(Boolean)
+      .join(' + ');
+    const cooldownSec =
+      wg.combinedFrom
+        .map((r) => {
+          const comp = unit.wargear[r.idx];
+          if (!comp) return null;
+          return comp.cooldownSec ?? CURATED_WARGEAR[comp.name.trim().toLowerCase()]?.cooldownSec ?? null;
+        })
+        .find((cd): cd is number => cd !== null) ?? null;
+
+    return {
+      category,
+      categoryLabelFr: WARGEAR_CATEGORY_LABEL[category].fr,
+      categoryLabelEn: WARGEAR_CATEGORY_LABEL[category].en,
+      iconSprite,
+      iconPath: wg.iconPath,
+      descFr: `Configuration cumulée en jeu : ${partsLabel}.`,
+      descEn: `Combined in-game loadout: ${partsLabel}.`,
+      cooldownSec,
+      durationSec: null,
+      installTimeSec: null,
+      isPassive: false,
+      verifiedMeta: true,
+      deltas,
+    };
+  }
+
   const key = wg.name.trim().toLowerCase();
   const curated = CURATED_WARGEAR[key];
-  const deltas = computeWargearDeltas(unit, wg);
 
   const category: WargearCategory = wg.category ?? curated?.category ?? inferCategory(wg.name, wg);
   const iconSprite = wg.iconSprite ?? curated?.iconSprite ?? inferIconSprite(wg.name, wg);
@@ -582,6 +634,8 @@ export interface WargearColumn {
   titleFr: string;
   titleEn: string;
   rule: WargearColumnRule;
+  /** Nombre max de slots cumulables pour les options de cette colonne (>1 pour armes par figurine, ex. 3 slots sur Spectres Canoptek). */
+  maxSlots: number;
   items: WargearColumnItem[];
 }
 
@@ -592,10 +646,10 @@ const JUMP_PACK_RE = /^jump packs$/i;
 const ACCESSORY_RE = /^(auxiliary grenade launcher)$/i;
 
 /**
- * Organise les équipements d'une unité en colonnes de slots fidèles au HUD Dawn of War IV :
- * - 'exclusive' : choix mutuellement exclusifs dans la même colonne (1 seul équipement possible)
+ * Organise les équipements atomiques d'une unité en colonnes de slots fidèles au HUD Dawn of War IV :
+ * - 'exclusive' : choix mutuellement exclusifs dans la même colonne (1 seul type d'arme, pouvant occuper jusqu'à `maxSlots` emplacements)
  * - 'chain' : chaîne de progression cumulative (I → II) dans la même colonne
- * - 'independent' : slot unique indépendant (cumulable avec les autres colonnes)
+ * - 'independent' : slot indépendant (cumulable avec les autres colonnes ; peut avoir `maxSlots > 1`, ex. 2× Thump Gun)
  * - 'pool' : pool de capacités/passifs de Commandant (plusieurs slots disponibles en jeu)
  */
 export function getWargearColumns(unit: Dow4Unit): WargearColumn[] {
@@ -611,15 +665,19 @@ export function getWargearColumns(unit: Dow4Unit): WargearColumn[] {
   ) => {
     let col = cols.find((c) => c.id === id);
     if (!col) {
-      col = { id, titleFr, titleEn, rule, items: [] };
+      col = { id, titleFr, titleEn, rule, maxSlots: 1, items: [] };
       cols.push(col);
     }
     col.items.push(item);
+    col.maxSlots = Math.max(col.maxSlots, item.wg.maxSlots ?? 1);
   };
 
   const isCmd = unit.kind === 'commander';
 
   unit.wargear.forEach((wg, idx) => {
+    // Les variantes combinées synthétiques ne sont pas des boutons de colonne atomiques
+    if (wg.combinedFrom && wg.combinedFrom.length > 0) return;
+
     const item: WargearColumnItem = { wg, idx };
     const name = wg.name.trim();
     const info = getWargearInfo(unit, wg);
