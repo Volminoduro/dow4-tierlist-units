@@ -1,11 +1,13 @@
 import { useMemo, useState } from 'react';
 import { ArrowDown, ArrowRightLeft, ChevronLeft, ChevronRight, Clock, Pin, Swords, X } from 'lucide-react';
+import { getUnitActiveAbilities } from '../data/dow4Abilities';
 import {
   ARMOUR_TYPES,
   FACTIONS,
   TIER_STYLE,
   USAGE_KEYS,
   USAGE_META,
+  getUnitName,
   labelArmour,
   labelRole,
 } from '../data/dow4Metadata';
@@ -172,9 +174,13 @@ export function UnitDetailDrawer({
     }
   };
 
+  const unitDisplayName = getUnitName(unit, lang);
+  const pinnedDisplayName = pinnedUnit ? getUnitName(pinnedUnit, lang) : '';
+  const unitAbilities = getUnitActiveAbilities(unit, activeWargearIdx);
+
   return (
     <aside
-      aria-label={unit.name}
+      aria-label={unitDisplayName}
       data-unit-drawer="true"
       className="dow-drawer-in fixed inset-y-0 right-0 z-40 w-full sm:w-[492px] border-l border-[#3A3834] bg-[#0D0D0E] shadow-[-16px_0_40px_rgba(0,0,0,0.86)] flex flex-col"
     >
@@ -220,8 +226,11 @@ export function UnitDetailDrawer({
                   {sum?.tier}
                 </span>
                 <RoleIcon unit={unit} className="w-4 h-4 shrink-0" />
-                <h2 className="font-display text-base sm:text-lg font-bold leading-tight text-stone-100 truncate">
-                  {unit.name}
+                <h2
+                  className="font-display text-base sm:text-lg font-bold leading-tight text-stone-100 truncate"
+                  title={unitDisplayName !== unit.name ? `${unitDisplayName} (${unit.name})` : unitDisplayName}
+                >
+                  {unitDisplayName}
                 </h2>
               </div>
               <p className="text-xs leading-snug text-stone-300 truncate">
@@ -230,6 +239,12 @@ export function UnitDetailDrawer({
                 </span>
                 <span className="mx-1.5 text-[#4A4844]">·</span>
                 <span>{labelRole(unit.role, lang)}</span>
+                {lang === 'fr' && unitDisplayName !== unit.name && (
+                  <>
+                    <span className="mx-1.5 text-[#4A4844]">·</span>
+                    <span className="text-[#8E8A82]">{unit.name}</span>
+                  </>
+                )}
               </p>
               <p className="text-xs leading-snug text-stone-400 truncate">
                 {labelArmour(unit.armourType, lang)} · {eff.models} {lang === 'fr' ? 'fig.' : 'mod.'} · {unit.tierBuilding || 'Base'}
@@ -251,6 +266,24 @@ export function UnitDetailDrawer({
                   </div>
                 );
               })()}
+              {unitAbilities.length > 0 && (
+                <div className="pt-0.5 flex flex-wrap items-center gap-1">
+                  {unitAbilities.map((ab) => (
+                    <span
+                      key={ab.id}
+                      className="inline-flex items-center gap-1 rounded-xs border border-sky-500/35 bg-sky-950/45 px-1.5 py-0.5 text-[10px] leading-none text-sky-200"
+                      title={
+                        lang === 'fr'
+                          ? `Capacité active simulée (${ab.cooldownSec}s CD${ab.durationSec > 0 ? `, durée ${ab.durationSec}s` : ''})`
+                          : `Simulated active ability (${ab.cooldownSec}s CD${ab.durationSec > 0 ? `, ${ab.durationSec}s duration` : ''})`
+                      }
+                    >
+                      <span>⚡ {lang === 'fr' ? ab.nameFr : ab.nameEn}</span>
+                      <span className="font-mono-num text-sky-300/90">{ab.cooldownSec}s</span>
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
 
@@ -307,7 +340,7 @@ export function UnitDetailDrawer({
           <Swords className="w-3.5 h-3.5" />
           <span>
             {pinnedUnit
-              ? `${c.openInDuelLab} (vs ${pinnedUnit.name})`
+              ? `${c.openInDuelLab} (vs ${pinnedDisplayName})`
               : c.openInDuelLab}
           </span>
         </button>
@@ -322,7 +355,7 @@ export function UnitDetailDrawer({
               <div className="flex items-center gap-1.5 text-[#F2D58E] font-medium min-w-0">
                 <ArrowRightLeft className="w-3.5 h-3.5 shrink-0" />
                 <span className="truncate">
-                  {c.comparingTo} <strong>{pinnedUnit.name}</strong>
+                  {c.comparingTo} <strong>{pinnedDisplayName}</strong>
                   {pinnedWargearIdx >= 0 && pinnedUnit.wargear[pinnedWargearIdx]
                     ? ` (${pinnedUnit.wargear[pinnedWargearIdx].name})`
                     : ''}
@@ -605,7 +638,7 @@ export function UnitDetailDrawer({
                                 onClick={() => onSelectVariant(bestVariantByUnit[b.id] || b.id)}
                                 className="hover:text-[#F0CA73] underline decoration-[#4A4844] cursor-pointer"
                               >
-                                {unitById[b.id]?.name || b.id}
+                                {unitById[b.id] ? getUnitName(unitById[b.id], lang) : b.id}
                               </button>{' '}
                               <span
                                 className="font-mono-num font-semibold text-emerald-400"
@@ -640,7 +673,7 @@ export function UnitDetailDrawer({
                                 onClick={() => onSelectVariant(bestVariantByUnit[w.id] || w.id)}
                                 className="hover:text-[#F0CA73] underline decoration-[#4A4844] cursor-pointer"
                               >
-                                {unitById[w.id]?.name || w.id}
+                                {unitById[w.id] ? getUnitName(unitById[w.id], lang) : w.id}
                               </button>{' '}
                               <span
                                 className="font-mono-num font-semibold text-red-400"

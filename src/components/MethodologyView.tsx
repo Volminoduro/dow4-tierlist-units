@@ -63,10 +63,10 @@ export function MethodologyView({ lang }: MethodologyViewProps) {
               <strong className="text-stone-100">Squad Model Loss & Area Weapons:</strong> Multi-model squads lose DPS proportionally as models fall. Blast and per-model-hit weapons scale against multi-model squads.
             </li>
             <li>
-              <strong className="text-stone-100">Faction Passives:</strong> Space Marines gain their Armour of Contempt HP buffer; Necron infantry automatically restores fallen models via Reanimation Protocols.
+              <strong className="text-stone-100">Faction Passives &amp; Active Cooldown Abilities:</strong> Space Marines gain their Armour of Contempt HP buffer; Necron infantry automatically restores fallen models via Reanimation Protocols. Innate and wargear-unlocked active abilities (grenade/missile volleys, psychic blasts, Telekine Dome, Chronometron, Chaplain litanies, Ferocious Roar, Self-Repair Mechanisms, Jump Packs…) are simulated periodically on their cooldowns in both duels and army battles.
             </li>
             <li>
-              <strong className="text-stone-100">Squad Wargear &amp; Faction Research Techs:</strong> Wargear variants with combat profiles (weapon swaps, squad-size upgrades, armour/HP buffs) are evaluated against the same canonical 63-unit base roster to avoid weighting bias. You can display Base loadouts only, Best loadout per unit, or All variants side by side, and optionally toggle faction research technologies (0 resource cost, building research time only).
+              <strong className="text-stone-100">Squad Wargear &amp; Faction Research Techs:</strong> Wargear variants with combat profiles (weapon swaps, squad-size upgrades, armour/HP buffs, active abilities) are evaluated against the same canonical 63-unit base roster to avoid weighting bias. You can display Base loadouts only, Best loadout per unit, or All variants side by side, and optionally toggle faction research technologies (0 resource cost, building research time only).
             </li>
           </ul>
         </section>
@@ -138,10 +138,10 @@ export function MethodologyView({ lang }: MethodologyViewProps) {
             <strong className="text-stone-100">Perte de figurines & Armes de zone :</strong> les dégâts d’une escouade baissent au rythme des figurines perdues ; les armes à souffle/explosion (« each model hit » / blast) multiplient leur impact sur les escouades nombreuses.
           </li>
           <li>
-            <strong className="text-stone-100">Passifs de faction & Couvert :</strong> Armure du Mépris (bouclier de PV bonus Space Marines), retour progressif des figurines Nécrons (+1 fig. toutes les 14–20 s), couvert d’infanterie hors mêlée, pénalités de tir en mouvement (×0,7) et de tir dans une mêlée.
+            <strong className="text-stone-100">Passifs de faction, Capacités actives à cooldown & Couvert :</strong> Armure du Mépris (bouclier de PV bonus Space Marines), retour progressif des figurines Nécrons (+1 fig. toutes les 14–20 s) et Gantelet Helix (+1 fig. / 9 s), activation périodique sur cooldown des capacités actives innées et d’équipement (salves Fragstorm / Macro-Plasma / Disruptor, pouvoirs psychiques, Dôme Télékinétique, Chronométron, litanies de Chapelain, Rugissement Féroce, Auto-réparation, saut d’assaut…) en duel comme en combat d’armées, couvert d’infanterie hors mêlée, pénalités de tir en mouvement (×0,7) et de tir dans une mêlée.
           </li>
           <li>
-            <strong className="text-stone-100">Équipements d’escouade (Wargear) &amp; Technologies de faction :</strong> chaque variante d’équipement simulable (changement d’arme, agrandissement d’escouade, bonus de PV/armure) est évaluée face au même roster de référence (63 unités de base) afin d’éviter tout biais de pondération. Vous pouvez afficher uniquement l’équipement de base, le <em>Meilleur</em> équipement par unité, ou <em>Toutes</em> les variantes, et activer les technologies de recherche de faction (0 coût en ressources dans DoW4, temps de recherche uniquement).
+            <strong className="text-stone-100">Équipements d’escouade (Wargear) &amp; Technologies de faction :</strong> chaque variante d’équipement simulable (changement d’arme, agrandissement d’escouade, bonus de PV/armure, capacités actives) est évaluée face au même roster de référence (63 unités de base) afin d’éviter tout biais de pondération. Vous pouvez afficher uniquement l’équipement de base, le <em>Meilleur</em> équipement par unité, ou <em>Toutes</em> les variantes, et activer les technologies de recherche de faction (0 coût en ressources dans DoW4, temps de recherche uniquement).
           </li>
         </ul>
       </section>

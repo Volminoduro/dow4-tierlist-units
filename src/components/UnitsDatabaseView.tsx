@@ -6,8 +6,10 @@ import {
   FACTION_ORDER,
   TIER_ORDER,
   TIER_STYLE,
+  getUnitName,
   labelArmour,
   labelRole,
+  matchesUnitSearch,
 } from '../data/dow4Metadata';
 import { computeBaseCost, computeEffectiveHp, isCommander } from '../sim/dow4Sim';
 import type {
@@ -70,11 +72,11 @@ export function UnitsDatabaseView({
   };
 
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = query.trim();
     return units.filter((u) => {
       if (factionFilter !== 'all' && u.faction !== factionFilter) return false;
       if (armourFilter !== 'all' && u.armourType !== armourFilter) return false;
-      if (q && !u.name.toLowerCase().includes(q) && !u.role.toLowerCase().includes(q)) return false;
+      if (q && !matchesUnitSearch(u, q)) return false;
       return true;
     });
   }, [units, factionFilter, armourFilter, query]);
@@ -94,7 +96,7 @@ export function UnitsDatabaseView({
         case 'winRate':
           return ((sa?.winRate || 0) - (sb?.winRate || 0)) * m;
         case 'name':
-          return a.name.localeCompare(b.name) * -m;
+          return getUnitName(a, lang).localeCompare(getUnitName(b, lang), lang) * -m;
         case 'req':
           return (computeBaseCost(a, settings) - computeBaseCost(b, settings)) * m;
         case 'pop':
@@ -456,7 +458,7 @@ export function UnitsDatabaseView({
                     <div className="flex items-center gap-2">
                       <UnitPortrait unit={u} className="w-6 h-8 rounded-xs border border-[#2F3643]" />
                       <RoleIcon unit={u} className="w-3.5 h-3.5" />
-                      <span className="font-medium text-stone-100">{u.name}</span>
+                      <span className="font-medium text-stone-100">{getUnitName(u, lang)}</span>
                       <img
                         src={fm.crestPath}
                         alt={fm.shortName}

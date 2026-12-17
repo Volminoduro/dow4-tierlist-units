@@ -35,6 +35,7 @@ export interface CopyDict {
   popCapLabel: string;
   useCoverLabel: string;
   usePassivesLabel: string;
+  useActiveAbilitiesLabel: string;
   includeReinforceLabel: string;
   useFactionTechsLabel: string;
   bestLoadoutBadge: string;
@@ -111,6 +112,7 @@ export const COPY: Record<Lang, CopyDict> = {
     popCapLabel: 'Plafond / repli de population',
     useCoverLabel: 'Couvert d’infanterie actif',
     usePassivesLabel: 'Passifs (AoC & Réanimation)',
+    useActiveAbilitiesLabel: 'Capacités actives (cooldown)',
     includeReinforceLabel: 'Renforcement en combat (coût cumulé)',
     useFactionTechsLabel: 'Technologies de faction (recherches)',
     bestLoadoutBadge: 'Meilleur',
@@ -185,6 +187,7 @@ export const COPY: Record<Lang, CopyDict> = {
     popCapLabel: 'Population Cap / Fallback',
     useCoverLabel: 'Infantry Cover active',
     usePassivesLabel: 'Faction Passives (AoC & Reanim.)',
+    useActiveAbilitiesLabel: 'Active abilities (cooldown)',
     includeReinforceLabel: 'In-combat reinforcement (live cost)',
     useFactionTechsLabel: 'Faction Research Techs',
     bestLoadoutBadge: 'Best',

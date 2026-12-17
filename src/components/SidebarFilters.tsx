@@ -419,6 +419,15 @@ export function SidebarFilters({
             <label className="flex items-center gap-2 text-[#C5C1B8] cursor-pointer">
               <input
                 type="checkbox"
+                checked={settings.useActiveAbilities}
+                onChange={(e) => onUpdateSettings({ useActiveAbilities: e.target.checked })}
+                className="accent-[#C5AC6B]"
+              />
+              <span>{c.useActiveAbilitiesLabel}</span>
+            </label>
+            <label className="flex items-center gap-2 text-[#C5C1B8] cursor-pointer">
+              <input
+                type="checkbox"
                 checked={settings.includeReinforce}
                 onChange={(e) => onUpdateSettings({ includeReinforce: e.target.checked })}
                 className="accent-[#C5AC6B]"

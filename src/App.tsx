@@ -9,6 +9,7 @@ import { TierListView, type TierViewMode } from './components/TierListView';
 import { TopBar, type AppTab } from './components/TopBar';
 import { UnitDetailDrawer } from './components/UnitDetailDrawer';
 import { UnitsDatabaseView } from './components/UnitsDatabaseView';
+import { matchesUnitSearch } from './data/dow4Metadata';
 import { DOW4_UNITS } from './data/dow4Units';
 import {
   DEFAULT_SETTINGS,
@@ -227,8 +228,7 @@ export default function App() {
 
       if (
         q &&
-        !u.name.toLowerCase().includes(q) &&
-        !u.role.toLowerCase().includes(q) &&
+        !matchesUnitSearch(u, q) &&
         !(v.wargearName && v.wargearName.toLowerCase().includes(q))
       ) {
         return false;

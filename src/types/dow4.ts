@@ -114,6 +114,7 @@ export interface SimSettings {
   popCap: 200 | 180;        // Plafond & repli de population : 200 (1v1/2v2) ou 180 (3v3)
   useCover: boolean;        // Cover available for eligible infantry holding position
   useFactionPassives: boolean; // Armour of Contempt & Necron Reanimation (Members return)
+  useActiveAbilities: boolean; // Active la simulation périodique des capacités actives à cooldown
   startDistance: number;    // Starting duel distance (default 80)
   scope: 'all' | 'armour';  // Tiering relative to all units or same armour type
 }
@@ -169,6 +170,8 @@ export interface DetailedDuelResult {
   reanimatedB: number;
   reinforcedA: number;
   reinforcedB: number;
+  abilityCastsA: number;
+  abilityCastsB: number;
   method: DuelScalingMethod;
   initialCostA: number;
   initialCostB: number;
@@ -342,6 +345,7 @@ export interface ArmyBattleSlotReport {
   initialCount: number;
   survivingHpPct: number;
   damageDealt: number;
+  abilityCasts?: number;
   eliminatedAt: number | null;
 }
 

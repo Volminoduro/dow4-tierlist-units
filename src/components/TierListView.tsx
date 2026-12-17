@@ -8,6 +8,7 @@ import {
   TIER_STYLE,
   USAGE_KEYS,
   USAGE_META,
+  getUnitName,
   labelArmour,
   labelRole,
 } from '../data/dow4Metadata';
@@ -132,7 +133,7 @@ export function TierListView({
       const sb = summaries[b.variantId];
       switch (sortKey) {
         case 'name':
-          return a.unit.name.localeCompare(b.unit.name) * -mult;
+          return getUnitName(a.unit, lang).localeCompare(getUnitName(b.unit, lang), lang) * -mult;
         case 'cost':
           return ((sa?.effectiveCost || 0) - (sb?.effectiveCost || 0)) * mult;
         case 'pop':
@@ -587,8 +588,11 @@ export function TierListView({
                           <div className="space-y-1">
                             {/* Band 1: Unit Name + Pin + Role */}
                             <div className="flex items-center justify-between gap-1.5 h-[17px]">
-                              <span className="font-semibold text-[13px] leading-none text-[#ECE7DC] truncate group-hover:text-[#F4EBD6] transition-colors">
-                                {u.name}
+                              <span
+                                className="font-semibold text-[13px] leading-none text-[#ECE7DC] truncate group-hover:text-[#F4EBD6] transition-colors"
+                                title={getUnitName(u, lang)}
+                              >
+                                {getUnitName(u, lang)}
                               </span>
                               <div className="flex items-center gap-1 shrink-0">
                                 {onTogglePin && (
@@ -839,7 +843,7 @@ export function TierListView({
                       <div className="flex items-center gap-2">
                         <UnitPortrait unit={u} className="w-6 h-8 rounded-xs border border-[#2F3643]" />
                         <RoleIcon unit={u} className="w-3.5 h-3.5" />
-                        <span className="font-medium text-stone-100 whitespace-nowrap">{u.name}</span>
+                        <span className="font-medium text-stone-100 whitespace-nowrap">{getUnitName(u, lang)}</span>
                         {v.wargearName && v.wargearIdx >= 0 && (() => {
                           const wgInfo = getWargearInfo(u, u.wargear[v.wargearIdx]);
                           return (
@@ -940,7 +944,7 @@ export function TierListView({
                           {sum?.tier}
                         </span>
                         <UnitPortrait unit={u} className="w-5 h-7 rounded-xs border border-[#2F3643]" />
-                        <span className="font-medium text-stone-100">{u.name}</span>
+                        <span className="font-medium text-stone-100">{getUnitName(u, lang)}</span>
                         {v.wargearName && v.wargearIdx >= 0 && (() => {
                           const wgInfo = getWargearInfo(u, u.wargear[v.wargearIdx]);
                           return (

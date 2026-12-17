@@ -1,5 +1,11 @@
 import {
+  type ActiveAbilitySpec,
+  getUnitActiveAbilities,
+  getWargearRegenModelSec,
+} from '../data/dow4Abilities';
+import {
   MELEE_RANGE,
+  computeAbilityBurstDamage,
   computeEffectiveCost,
   computeEffectiveHp,
   getEffectiveUnitProfile,
@@ -240,6 +246,15 @@ interface SimFormation {
   /** Position sur l'axe 1D du champ de bataille (Camp A part à -dist/2, Camp B à +dist/2) */
   pos: number;
   regenTimer: number;
+  wgRegenModelSec: number | null;
+  wgRegenTimer: number;
+  abilities: ActiveAbilitySpec[];
+  cdRem: number[];
+  activeRem: number[];
+  abilityCasts: number;
+  debuffDpsMult: number;
+  debuffArmShred: number;
+  debuffTimer: number;
   damageDealt: number;
   eliminatedAt: number | null;
   hasShred: boolean;
@@ -268,6 +283,8 @@ function buildFormations(
     const baseHp = eff.hp * slot.count + aoc;
     const hpPerModel = eff.hp / Math.max(1, eff.models);
     const isBackline = eff.rangedDps > eff.meleeDps * 1.15 && eff.range >= 35;
+    const wgName = validWgIdx >= 0 ? u.wargear[validWgIdx].name : null;
+    const abilities = settings.useActiveAbilities ? getUnitActiveAbilities(u, validWgIdx) : [];
 
     out.push({
       unit: u,
@@ -284,6 +301,15 @@ function buildFormations(
       // Les tireurs démarrent légèrement en retrait de la ligne de front
       pos: sideSign * (halfDist + (isBackline ? 12 : 0)),
       regenTimer: 0,
+      wgRegenModelSec: getWargearRegenModelSec(wgName),
+      wgRegenTimer: 0,
+      abilities,
+      cdRem: abilities.map((ab) => ab.initialCooldownSec),
+      activeRem: abilities.map(() => 0),
+      abilityCasts: 0,
+      debuffDpsMult: 1,
+      debuffArmShred: 0,
+      debuffTimer: 0,
       damageDealt: 0,
       eliminatedAt: null,
       hasShred: u.weapons.some((w) => (w.armourShred || 0) > 0),
@@ -339,7 +365,7 @@ function pickTarget(attacker: SimFormation, enemies: SimFormation[]): SimFormati
 
 /**
  * Simule un combat multi-unités entre deux compositions d'armée selon les règles DoW4.
- * Partage les mêmes formules de combat (`squadDpsVs`) que le simulateur de duels.
+ * Partage les mêmes formules de combat (`squadDpsVs` et `computeAbilityBurstDamage`) que le simulateur de duels.
  */
 export function simulateArmyBattle(
   compA: ArmyComposition,
@@ -394,8 +420,59 @@ export function simulateArmyBattle(
 
     if (aliveA.length === 0 || aliveB.length === 0) break;
 
+    // Mise à jour des timers de capacités actives et debuffs entrants
+    for (const f of [...aliveA, ...aliveB]) {
+      if (f.debuffTimer > 0) {
+        f.debuffTimer = Math.max(0, f.debuffTimer - dt);
+        if (f.debuffTimer === 0) {
+          f.debuffDpsMult = 1;
+          f.debuffArmShred = 0;
+        }
+      }
+      for (let k = 0; k < f.abilities.length; k++) {
+        if (f.activeRem[k] > 0) f.activeRem[k] = Math.max(0, f.activeRem[k] - dt);
+        if (f.cdRem[k] > 0) f.cdRem[k] = Math.max(0, f.cdRem[k] - dt);
+      }
+    }
+
+    // Calcule les modificateurs actifs (propres + auras alliées à portée) d'une formation
+    const getActiveBuffs = (f: SimFormation, allies: SimFormation[]) => {
+      let dpsMult = 1;
+      let rangedMult = 1;
+      let meleeMult = 1;
+      let penBonus = 0;
+      let armBonus = 0;
+      let rangedTakenMult = 1;
+
+      for (let k = 0; k < f.abilities.length; k++) {
+        if (f.activeRem[k] <= 0) continue;
+        const ab = f.abilities[k];
+        if (ab.dpsMult) dpsMult *= ab.dpsMult;
+        if (ab.rangedDpsMult) rangedMult *= ab.rangedDpsMult;
+        if (ab.meleeDpsMult) meleeMult *= ab.meleeDpsMult;
+        if (ab.penBonus) penBonus += ab.penBonus;
+        if (ab.armBonus) armBonus += ab.armBonus;
+        if (ab.rangedTakenMult) rangedTakenMult *= ab.rangedTakenMult;
+      }
+
+      for (const ally of allies) {
+        if (ally === f || Math.abs(ally.pos - f.pos) > 40) continue;
+        for (let k = 0; k < ally.abilities.length; k++) {
+          if (ally.activeRem[k] <= 0) continue;
+          const ab = ally.abilities[k];
+          if (!ab.auraAllies) continue;
+          if (ab.rangedDpsMult) rangedMult *= ab.rangedDpsMult;
+          if (ab.meleeDpsMult) meleeMult *= ab.meleeDpsMult;
+          if (ab.penBonus) penBonus += ab.penBonus;
+        }
+      }
+
+      return { dpsMult, rangedMult, meleeMult, penBonus, armBonus, rangedTakenMult };
+    };
+
     const stepSide = (attackers: SimFormation[], defenders: SimFormation[]) => {
       const dmgQueue = new Map<SimFormation, number>();
+      const pendingDebuffs: Array<{ target: SimFormation; dpsMult: number; armShred: number; duration: number }> = [];
 
       for (const atk of attackers) {
         const target = pickTarget(atk, defenders);
@@ -416,11 +493,49 @@ export function simulateArmyBattle(
           }
         }
 
-        const newDist = Math.abs(atk.pos - target.pos);
-        const nowMelee = newDist <= MELEE_RANGE;
+        let newDist = Math.abs(atk.pos - target.pos);
         const aliveModelsAtk = Math.max(1, Math.ceil((atk.hp / atk.baseHp) * atk.initModels));
         const aliveModelsDef = Math.max(1, Math.ceil((target.hp / target.baseHp) * target.initModels));
         const scale = atk.effModels > 1 ? (aliveModelsAtk / atk.initModels) * atk.count : atk.count;
+
+        // Activation des capacités prêtes sur ce slot
+        const castBursts: ActiveAbilitySpec[] = [];
+        for (let k = 0; k < atk.abilities.length; k++) {
+          if (atk.cdRem[k] > 0) continue;
+          const ab = atk.abilities[k];
+          if (ab.healPct && atk.hp / atk.baseHp >= 0.65) continue;
+          if (ab.kiteBackDist && newDist >= 24) continue;
+          if (ab.leapToMelee && newDist <= MELEE_RANGE && !ab.burstDmg && !ab.meleeDpsMult) continue;
+          if (newDist > ab.range) continue;
+
+          atk.cdRem[k] = ab.cooldownSec;
+          if (ab.durationSec > 0) atk.activeRem[k] = ab.durationSec;
+          atk.abilityCasts += 1;
+
+          if (ab.healPct) {
+            atk.hp = Math.min(atk.baseHp, atk.hp + atk.baseHp * ab.healPct);
+          }
+          if (ab.leapToMelee && newDist > MELEE_RANGE) {
+            const moveDir = target.pos >= atk.pos ? 1 : -1;
+            atk.pos = target.pos - moveDir * MELEE_RANGE;
+            newDist = MELEE_RANGE;
+          } else if (ab.kiteBackDist) {
+            const awayDir = target.pos >= atk.pos ? -1 : 1;
+            atk.pos += awayDir * ab.kiteBackDist;
+            newDist = Math.abs(atk.pos - target.pos);
+          }
+          if ((ab.enemyDpsMult || ab.armourShred) && ab.durationSec > 0) {
+            pendingDebuffs.push({
+              target,
+              dpsMult: ab.enemyDpsMult ?? 1,
+              armShred: ab.armourShred ?? 0,
+              duration: ab.durationSec,
+            });
+          }
+          if (ab.burstDmg) castBursts.push(ab);
+        }
+
+        const nowMelee = newDist <= MELEE_RANGE;
         const effectiveCount = nowMelee ? Math.min(scale, MELEE_SATURATION_CAP) : scale;
 
         // Explosion à usage unique pour Bomb Squig Horde
@@ -433,7 +548,23 @@ export function simulateArmyBattle(
           continue;
         }
 
+        const atkBuffs = getActiveBuffs(atk, attackers);
+        const defBuffs = getActiveBuffs(target, defenders);
         const defInCover = target.canCover && !nowMelee && target.isBackline;
+        const effTechAtk =
+          atkBuffs.penBonus > 0 || atkBuffs.armBonus > 0
+            ? {
+                ...atk.techMods,
+                penBonus: atk.techMods.penBonus + atkBuffs.penBonus,
+                armBonus: atk.techMods.armBonus + atkBuffs.armBonus,
+              }
+            : atk.techMods;
+        const effTechDef =
+          defBuffs.armBonus > 0
+            ? { ...target.techMods, armBonus: target.techMods.armBonus + defBuffs.armBonus }
+            : target.techMods;
+        const effShred = Math.max(atk.hasShred ? 1 : 0, target.debuffArmShred);
+
         const dps = squadDpsVs(
           atk.unit,
           target.unit,
@@ -444,31 +575,62 @@ export function simulateArmyBattle(
           atk.wargearIdx,
           target.wargearIdx,
           aliveModelsDef,
-          atk.hasShred ? 1 : 0,
-          atk.techMods,
-          target.techMods
+          effShred,
+          effTechAtk,
+          effTechDef
         );
-        const dmg = dps * effectiveCount * dt;
+        const atkMult =
+          atkBuffs.dpsMult *
+          (nowMelee ? atkBuffs.meleeMult : atkBuffs.rangedMult * defBuffs.rangedTakenMult) *
+          atk.debuffDpsMult;
+
+        let dmg = dps * effectiveCount * atkMult * dt;
+
+        for (const ab of castBursts) {
+          dmg +=
+            computeAbilityBurstDamage(
+              ab,
+              target.unit,
+              target.wargearIdx,
+              aliveModelsDef,
+              defInCover,
+              effShred,
+              atk.techMods,
+              target.techMods,
+              atkBuffs.penBonus,
+              defBuffs.armBonus,
+              defBuffs.rangedTakenMult
+            ) *
+            scale *
+            atk.debuffDpsMult;
+        }
+
         if (dmg > 0) {
           dmgQueue.set(target, (dmgQueue.get(target) ?? 0) + dmg);
           atk.damageDealt += dmg;
         }
       }
 
-      return dmgQueue;
+      return { dmgQueue, pendingDebuffs };
     };
 
-    const dmgOnB = stepSide(aliveA, aliveB);
-    const dmgOnA = stepSide(aliveB, aliveA);
+    const resA = stepSide(aliveA, aliveB);
+    const resB = stepSide(aliveB, aliveA);
 
-    for (const [target, dmg] of dmgOnB) {
+    for (const d of [...resA.pendingDebuffs, ...resB.pendingDebuffs]) {
+      d.target.debuffDpsMult = Math.min(d.target.debuffDpsMult, d.dpsMult);
+      d.target.debuffArmShred = Math.max(d.target.debuffArmShred, d.armShred);
+      d.target.debuffTimer = Math.max(d.target.debuffTimer, d.duration);
+    }
+
+    for (const [target, dmg] of resA.dmgQueue) {
       target.hp -= dmg;
       if (target.hp <= 0 && target.eliminatedAt === null) {
         target.hp = 0;
         target.eliminatedAt = t;
       }
     }
-    for (const [target, dmg] of dmgOnA) {
+    for (const [target, dmg] of resB.dmgQueue) {
       target.hp -= dmg;
       if (target.hp <= 0 && target.eliminatedAt === null) {
         target.hp = 0;
@@ -476,13 +638,21 @@ export function simulateArmyBattle(
       }
     }
 
-    // Passifs de régénération (Réanimation Nécron + régénération passive/tech)
+    // Passifs de régénération (Réanimation Nécron + Helix Gauntlet + régénération passive/tech)
     for (const f of [...aliveA, ...aliveB]) {
       if (f.hp <= 0 || f.hp >= f.baseHp) continue;
       if (settings.useFactionPassives && f.unit.regenModelSec) {
         f.regenTimer += dt;
         if (f.regenTimer >= f.unit.regenModelSec) {
           f.regenTimer -= f.unit.regenModelSec;
+          const heal = Math.min(f.baseHp - f.hp, f.hpPerModel * Math.max(1, Math.min(4, f.count)));
+          f.hp += heal;
+        }
+      }
+      if (f.wgRegenModelSec) {
+        f.wgRegenTimer += dt;
+        if (f.wgRegenTimer >= f.wgRegenModelSec) {
+          f.wgRegenTimer -= f.wgRegenModelSec;
           const heal = Math.min(f.baseHp - f.hp, f.hpPerModel * Math.max(1, Math.min(4, f.count)));
           f.hp += heal;
         }
@@ -503,6 +673,7 @@ export function simulateArmyBattle(
     initialCount: f.count,
     survivingHpPct: Math.round((Math.max(0, f.hp) / f.baseHp) * 1000) / 10,
     damageDealt: Math.round(f.damageDealt),
+    abilityCasts: f.abilityCasts,
     eliminatedAt: f.eliminatedAt,
   });
 

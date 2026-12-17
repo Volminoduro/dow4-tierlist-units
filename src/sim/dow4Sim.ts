@@ -1,3 +1,9 @@
+import {
+  type ActiveAbilitySpec,
+  getUnitActiveAbilities,
+  getWargearRegenModelSec,
+  hasSimulatedWargearAbility,
+} from '../data/dow4Abilities';
 import { ARMOUR_TYPES, TIER_ORDER, USAGE_KEYS } from '../data/dow4Metadata';
 import { EMPTY_TECH_MODS, getUnitTechMods } from '../data/dow4Techs';
 import type {
@@ -27,6 +33,7 @@ export const DEFAULT_SETTINGS: SimSettings = {
   popCap: 200,
   useCover: true,
   useFactionPassives: true,
+  useActiveAbilities: true,
   startDistance: 80,
   scope: 'all',
 };
@@ -62,9 +69,11 @@ export function isCrossEconomyDuel(a: Dow4Unit, b: Dow4Unit): boolean {
   return (a.faction === 'necrons') !== (b.faction === 'necrons');
 }
 
-/** Indique si une option de wargear modifie des stats de combat simulables (et non une pure capacité/aura). */
+/** Indique si une option de wargear modifie des stats de combat ou débloque une capacité simulée. */
 export function hasSimulatableWargearStats(wg: Dow4Unit['wargear'][number]): boolean {
-  return Boolean(wg.rangedByArmour || wg.meleeByArmour || wg.hpBonus > 0 || wg.armBonus > 0);
+  return Boolean(
+    wg.rangedByArmour || wg.meleeByArmour || wg.hpBonus > 0 || wg.armBonus > 0 || hasSimulatedWargearAbility(wg.name)
+  );
 }
 
 /** Retourne les index d'équipements simulables d'une unité (hors capacités actives sans profil de dégâts). */
@@ -520,6 +529,56 @@ export function squadDpsVs(
   return total;
 }
 
+/**
+ * Calcule les dégâts effectifs d'une salve de capacité active (grenades, missiles, pouvoir psychique…)
+ * selon les formules DoW4 (armure, PA, invulnérable, multiplicateurs de cible, blast/zone et couvert).
+ */
+export function computeAbilityBurstDamage(
+  ab: ActiveAbilitySpec,
+  def: Dow4Unit,
+  defWargearIdx: number,
+  aliveEnemyModels: number,
+  defInCover: boolean,
+  defArmourDebuff = 0,
+  atkTech: ResolvedTechMods = EMPTY_TECH_MODS,
+  defTech: ResolvedTechMods = EMPTY_TECH_MODS,
+  atkPenBonus = 0,
+  defArmBonus = 0,
+  defRangedTakenMult = 1
+): number {
+  const baseDmg = ab.burstDmg ?? 0;
+  if (baseDmg <= 0) return 0;
+
+  const defWg = defWargearIdx >= 0 && defWargearIdx < def.wargear.length ? def.wargear[defWargearIdx] : null;
+  const defArmour = Math.max(
+    0,
+    Math.min(10, def.armour + (defWg ? defWg.armBonus : 0) + defTech.armBonus + defArmBonus - defArmourDebuff)
+  );
+  const defInvSave = Math.max(0, Math.min(0.9, def.invSave + defTech.invSaveBonus));
+  const effPen = Math.max(0, (ab.pen ?? 0) + atkTech.penBonus + atkPenBonus);
+  const armourMult = Math.max(0, 1 - Math.max(0, defArmour - effPen) * 0.08);
+  const sustainedFactor = Math.max(0.1, Math.min(armourMult, 1 - defInvSave));
+  const targetEff = ab.mults?.[def.armourType] ?? 1;
+  const hitChance = ab.hitChance ? ab.hitChance[def.size] : 1;
+  const coverMult = defInCover && !ab.negatesCover ? (ab.hasBlast ? 0.5 : 0.65) : 1;
+
+  let splashMult = 1;
+  if (aliveEnemyModels > 1) {
+    const rad = ab.splashRadius ?? 0;
+    if (ab.perModelHit) {
+      const cov = Math.min(0.65, Math.max(0.2, rad / 40));
+      splashMult = Math.min(7, 1 + (aliveEnemyModels - 1) * cov);
+    } else if (ab.hasBlast) {
+      const blastCov = Math.min(1, Math.max(0.25, rad / 10));
+      splashMult = 1 + Math.min(1.6, (aliveEnemyModels - 1) * 0.18 * blastCov);
+    }
+  }
+  const areaResistMult = ab.hasBlast || ab.perModelHit ? defTech.splashTakenMult : 1;
+  const rangedBlock = ab.range > MELEE_RANGE && !ab.leapToMelee ? defRangedTakenMult : 1;
+
+  return baseDmg * sustainedFactor * targetEff * hitChance * coverMult * splashMult * areaResistMult * rangedBlock;
+}
+
 export interface DuelPlan {
   countA: number;
   countB: number;
@@ -743,6 +802,23 @@ export function simulateDuel(
   let dmgDealtA = 0;
   let dmgDealtB = 0;
 
+  // Capacités actives à cooldown (innées + équipement) et régénération passive wargear (ex. Helix Gauntlet)
+  const wgNameA = wgIdxA >= 0 && wgIdxA < a.wargear.length ? a.wargear[wgIdxA].name : null;
+  const wgNameB = wgIdxB >= 0 && wgIdxB < b.wargear.length ? b.wargear[wgIdxB].name : null;
+  const wgRegenSecA = getWargearRegenModelSec(wgNameA);
+  const wgRegenSecB = getWargearRegenModelSec(wgNameB);
+  let wgRegenTimerA = 0;
+  let wgRegenTimerB = 0;
+
+  const abilitiesA = s.useActiveAbilities ? getUnitActiveAbilities(a, wgIdxA) : [];
+  const abilitiesB = s.useActiveAbilities ? getUnitActiveAbilities(b, wgIdxB) : [];
+  const cdRemA = abilitiesA.map((ab) => ab.initialCooldownSec);
+  const cdRemB = abilitiesB.map((ab) => ab.initialCooldownSec);
+  const activeRemA = abilitiesA.map(() => 0);
+  const activeRemB = abilitiesB.map(() => 0);
+  let abilityCastsA = 0;
+  let abilityCastsB = 0;
+
   // Renforcement / réparation en cours de bataille (coût cumulé intégré à l'écart de coût)
   const isCostCompared = plan.method === 'cost-lcm' || plan.method === 'cost-approx';
   const rfModelCostA =
@@ -776,8 +852,8 @@ export function simulateDuel(
 
   const metaA = getUnitCombatMeta(a);
   const metaB = getUnitCombatMeta(b);
-  const shredOnB = metaA.hasShred ? 1 : 0;
-  const shredOnA = metaB.hasShred ? 1 : 0;
+  const baseShredOnB = metaA.hasShred ? 1 : 0;
+  const baseShredOnA = metaB.hasShred ? 1 : 0;
   const isBombA = metaA.isBombSquig;
   const isBombB = metaB.isBombSquig;
 
@@ -790,6 +866,7 @@ export function simulateDuel(
   let prevCoverB = false;
   let prevModelsA = -1;
   let prevModelsB = -1;
+  let prevDynKey = '';
   let cachedDpsA = 0;
   let cachedDpsB = 0;
 
@@ -832,46 +909,222 @@ export function simulateDuel(
       dist = Math.max(MELEE_RANGE, Math.min(140, dist - (vA + vB) * dt));
     }
 
-    const movingA = !inMelee && Math.abs(vA) > 0.1;
-    const movingB = !inMelee && Math.abs(vB) > 0.1;
-    const activeCoverA = coverA && !movingA && !inMelee;
-    const activeCoverB = coverB && !movingB && !inMelee;
-
     const scaleA = effA.models > 1 ? (aliveModelsA / initModelsA) * plan.countA : plan.countA;
     const scaleB = effB.models > 1 ? (aliveModelsB / initModelsB) * plan.countB : plan.countB;
 
-    const meleeCapA = inMelee ? Math.min(scaleA, MELEE_SATURATION_CAP) : scaleA;
-    const meleeCapB = inMelee ? Math.min(scaleB, MELEE_SATURATION_CAP) : scaleB;
+    // Capacités actives à cooldown : mise à jour timers + déclenchements symétriques
+    let abBurstOnB = 0;
+    let abBurstOnA = 0;
+    let abHealA = 0;
+    let abHealB = 0;
+    let penBonusA = 0;
+    let penBonusB = 0;
+    let armBonusA = 0;
+    let armBonusB = 0;
+    let abShredOnB = 0;
+    let abShredOnA = 0;
+    let dpsMultA = 1;
+    let dpsMultB = 1;
+    let rangedMultA = 1;
+    let rangedMultB = 1;
+    let meleeMultA = 1;
+    let meleeMultB = 1;
+    let rangedTakenMultA = 1;
+    let rangedTakenMultB = 1;
+    let enemyDpsMultOnB = 1;
+    let enemyDpsMultOnA = 1;
+
+    if (abilitiesA.length > 0 || abilitiesB.length > 0) {
+      for (let k = 0; k < abilitiesA.length; k++) {
+        if (activeRemA[k] > 0) activeRemA[k] = Math.max(0, activeRemA[k] - dt);
+        if (cdRemA[k] > 0) cdRemA[k] = Math.max(0, cdRemA[k] - dt);
+      }
+      for (let k = 0; k < abilitiesB.length; k++) {
+        if (activeRemB[k] > 0) activeRemB[k] = Math.max(0, activeRemB[k] - dt);
+        if (cdRemB[k] > 0) cdRemB[k] = Math.max(0, cdRemB[k] - dt);
+      }
+
+      // Déclenchement simultané des capacités prêtes (sans ordre préférentiel)
+      let wantLeapA = false;
+      let wantLeapB = false;
+      let wantKiteA = 0;
+      let wantKiteB = 0;
+      const castListA: ActiveAbilitySpec[] = [];
+      const castListB: ActiveAbilitySpec[] = [];
+
+      for (let k = 0; k < abilitiesA.length; k++) {
+        const ab = abilitiesA[k];
+        if (cdRemA[k] > 0) continue;
+        if (ab.healPct && hpA / baseHpA >= 0.65) continue;
+        if (ab.kiteBackDist && dist >= 24) continue;
+        if (ab.leapToMelee && dist <= MELEE_RANGE && !ab.burstDmg && !ab.meleeDpsMult) continue;
+        if (dist > ab.range) continue;
+
+        cdRemA[k] = ab.cooldownSec;
+        if (ab.durationSec > 0) activeRemA[k] = ab.durationSec;
+        abilityCastsA += 1;
+        if (ab.healPct) abHealA += baseHpA * ab.healPct;
+        if (ab.leapToMelee && dist > MELEE_RANGE) wantLeapA = true;
+        if (ab.kiteBackDist) wantKiteA = Math.max(wantKiteA, ab.kiteBackDist);
+        if (ab.burstDmg) castListA.push(ab);
+      }
+
+      for (let k = 0; k < abilitiesB.length; k++) {
+        const ab = abilitiesB[k];
+        if (cdRemB[k] > 0) continue;
+        if (ab.healPct && hpB / baseHpB >= 0.65) continue;
+        if (ab.kiteBackDist && dist >= 24) continue;
+        if (ab.leapToMelee && dist <= MELEE_RANGE && !ab.burstDmg && !ab.meleeDpsMult) continue;
+        if (dist > ab.range) continue;
+
+        cdRemB[k] = ab.cooldownSec;
+        if (ab.durationSec > 0) activeRemB[k] = ab.durationSec;
+        abilityCastsB += 1;
+        if (ab.healPct) abHealB += baseHpB * ab.healPct;
+        if (ab.leapToMelee && dist > MELEE_RANGE) wantLeapB = true;
+        if (ab.kiteBackDist) wantKiteB = Math.max(wantKiteB, ab.kiteBackDist);
+        if (ab.burstDmg) castListB.push(ab);
+      }
+
+      if (wantLeapA || wantLeapB) {
+        dist = MELEE_RANGE;
+      } else if (wantKiteA > 0 || wantKiteB > 0) {
+        dist = Math.min(120, dist + Math.max(wantKiteA, wantKiteB));
+      }
+
+      // Cumuler les modificateurs actifs (buffs & debuffs)
+      for (let k = 0; k < abilitiesA.length; k++) {
+        if (activeRemA[k] <= 0) continue;
+        const ab = abilitiesA[k];
+        if (ab.dpsMult) dpsMultA *= ab.dpsMult;
+        if (ab.rangedDpsMult) rangedMultA *= ab.rangedDpsMult;
+        if (ab.meleeDpsMult) meleeMultA *= ab.meleeDpsMult;
+        if (ab.penBonus) penBonusA += ab.penBonus;
+        if (ab.armBonus) armBonusA += ab.armBonus;
+        if (ab.rangedTakenMult) rangedTakenMultA *= ab.rangedTakenMult;
+        if (ab.enemyDpsMult) enemyDpsMultOnB *= ab.enemyDpsMult;
+        if (ab.armourShred) abShredOnB = Math.max(abShredOnB, ab.armourShred);
+      }
+      for (let k = 0; k < abilitiesB.length; k++) {
+        if (activeRemB[k] <= 0) continue;
+        const ab = abilitiesB[k];
+        if (ab.dpsMult) dpsMultB *= ab.dpsMult;
+        if (ab.rangedDpsMult) rangedMultB *= ab.rangedDpsMult;
+        if (ab.meleeDpsMult) meleeMultB *= ab.meleeDpsMult;
+        if (ab.penBonus) penBonusB += ab.penBonus;
+        if (ab.armBonus) armBonusB += ab.armBonus;
+        if (ab.rangedTakenMult) rangedTakenMultB *= ab.rangedTakenMult;
+        if (ab.enemyDpsMult) enemyDpsMultOnA *= ab.enemyDpsMult;
+        if (ab.armourShred) abShredOnA = Math.max(abShredOnA, ab.armourShred);
+      }
+
+      const nowInMeleeForAb = dist <= MELEE_RANGE;
+      const movingAForAb = !nowInMeleeForAb && Math.abs(vA) > 0.1;
+      const movingBForAb = !nowInMeleeForAb && Math.abs(vB) > 0.1;
+      const covAForAb = coverA && !movingAForAb && !nowInMeleeForAb;
+      const covBForAb = coverB && !movingBForAb && !nowInMeleeForAb;
+
+      for (const ab of castListA) {
+        abBurstOnB +=
+          computeAbilityBurstDamage(
+            ab,
+            b,
+            wgIdxB,
+            aliveModelsB,
+            covBForAb,
+            Math.max(baseShredOnB, abShredOnB),
+            effA.techMods,
+            effB.techMods,
+            penBonusA,
+            armBonusB,
+            rangedTakenMultB
+          ) *
+          scaleA *
+          enemyDpsMultOnA;
+      }
+      for (const ab of castListB) {
+        abBurstOnA +=
+          computeAbilityBurstDamage(
+            ab,
+            a,
+            wgIdxA,
+            aliveModelsA,
+            covAForAb,
+            Math.max(baseShredOnA, abShredOnA),
+            effB.techMods,
+            effA.techMods,
+            penBonusB,
+            armBonusA,
+            rangedTakenMultA
+          ) *
+          scaleB *
+          enemyDpsMultOnB;
+      }
+    }
+
+    const nowInMelee = dist <= MELEE_RANGE;
+    const movingA = !nowInMelee && Math.abs(vA) > 0.1;
+    const movingB = !nowInMelee && Math.abs(vB) > 0.1;
+    const activeCoverA = coverA && !movingA && !nowInMelee;
+    const activeCoverB = coverB && !movingB && !nowInMelee;
+
+    const meleeCapA = nowInMelee ? Math.min(scaleA, MELEE_SATURATION_CAP) : scaleA;
+    const meleeCapB = nowInMelee ? Math.min(scaleB, MELEE_SATURATION_CAP) : scaleB;
+
+    const effShredOnB = Math.max(baseShredOnB, abShredOnB);
+    const effShredOnA = Math.max(baseShredOnA, abShredOnA);
+    const dynKey =
+      penBonusA || penBonusB || armBonusA || armBonusB || abShredOnA || abShredOnB
+        ? `${penBonusA}:${penBonusB}:${armBonusA}:${armBonusB}:${abShredOnA}:${abShredOnB}`
+        : '';
 
     let dpsPerSqA: number;
     let dpsPerSqB: number;
     if (
       hasPrevDps &&
       dist === prevDist &&
-      inMelee === prevInMelee &&
+      nowInMelee === prevInMelee &&
       movingA === prevMovingA &&
       movingB === prevMovingB &&
       activeCoverA === prevCoverA &&
       activeCoverB === prevCoverB &&
       aliveModelsA === prevModelsA &&
-      aliveModelsB === prevModelsB
+      aliveModelsB === prevModelsB &&
+      dynKey === prevDynKey
     ) {
       dpsPerSqA = cachedDpsA;
       dpsPerSqB = cachedDpsB;
     } else {
+      const techA =
+        penBonusA > 0 || armBonusA > 0
+          ? {
+              ...effA.techMods,
+              penBonus: effA.techMods.penBonus + penBonusA,
+              armBonus: effA.techMods.armBonus + armBonusA,
+            }
+          : effA.techMods;
+      const techB =
+        penBonusB > 0 || armBonusB > 0
+          ? {
+              ...effB.techMods,
+              penBonus: effB.techMods.penBonus + penBonusB,
+              armBonus: effB.techMods.armBonus + armBonusB,
+            }
+          : effB.techMods;
+
       dpsPerSqA = squadDpsVs(
         a,
         b,
         dist,
         movingA,
-        inMelee,
+        nowInMelee,
         activeCoverB,
         wgIdxA,
         wgIdxB,
         aliveModelsB,
-        shredOnB,
-        effA.techMods,
-        effB.techMods,
+        effShredOnB,
+        techA,
+        techB,
         activeCoverA
       );
       dpsPerSqB = squadDpsVs(
@@ -879,40 +1132,50 @@ export function simulateDuel(
         a,
         dist,
         movingB,
-        inMelee,
+        nowInMelee,
         activeCoverA,
         wgIdxB,
         wgIdxA,
         aliveModelsA,
-        shredOnA,
-        effB.techMods,
-        effA.techMods,
+        effShredOnA,
+        techB,
+        techA,
         activeCoverB
       );
       hasPrevDps = true;
       prevDist = dist;
-      prevInMelee = inMelee;
+      prevInMelee = nowInMelee;
       prevMovingA = movingA;
       prevMovingB = movingB;
       prevCoverA = activeCoverA;
       prevCoverB = activeCoverB;
       prevModelsA = aliveModelsA;
       prevModelsB = aliveModelsB;
+      prevDynKey = dynKey;
       cachedDpsA = dpsPerSqA;
       cachedDpsB = dpsPerSqB;
     }
 
-    const dmgA = dpsPerSqA * meleeCapA * dt;
-    const dmgB = dpsPerSqB * meleeCapB * dt;
+    const atkMultA =
+      dpsMultA *
+      (nowInMelee ? meleeMultA : rangedMultA * rangedTakenMultB) *
+      enemyDpsMultOnA;
+    const atkMultB =
+      dpsMultB *
+      (nowInMelee ? meleeMultB : rangedMultB * rangedTakenMultA) *
+      enemyDpsMultOnB;
 
-    if (isBombA && inMelee) {
+    const dmgA = dpsPerSqA * meleeCapA * atkMultA * dt + abBurstOnB;
+    const dmgB = dpsPerSqB * meleeCapB * atkMultB * dt + abBurstOnA;
+
+    if (isBombA && nowInMelee) {
       const burst = 1400 * plan.countA;
       hpB -= burst;
       dmgDealtA += burst;
       hpA = 0;
       break;
     }
-    if (isBombB && inMelee) {
+    if (isBombB && nowInMelee) {
       const burst = 1400 * plan.countB;
       hpA -= burst;
       dmgDealtB += burst;
@@ -924,6 +1187,9 @@ export function simulateDuel(
     hpA -= dmgB;
     dmgDealtA += dmgA;
     dmgDealtB += dmgB;
+
+    if (abHealA > 0 && hpA > 0) hpA = Math.min(baseHpA, hpA + abHealA);
+    if (abHealB > 0 && hpB > 0) hpB = Math.min(baseHpB, hpB + abHealB);
 
     if (s.useFactionPassives) {
       if (a.regenModelSec && hpA > 0 && hpA < baseHpA) {
@@ -943,6 +1209,26 @@ export function simulateDuel(
           hpB += heal;
           reanimatedB += 1;
         }
+      }
+    }
+
+    // Régénération gratuite de figurines par équipement (ex. Helix Gauntlet)
+    if (wgRegenSecA && hpA > 0 && hpA < baseHpA) {
+      wgRegenTimerA += dt;
+      if (wgRegenTimerA >= wgRegenSecA) {
+        wgRegenTimerA -= wgRegenSecA;
+        const heal = Math.min(baseHpA - hpA, hpPerModelA * Math.max(1, Math.min(4, Math.round(plan.countA))));
+        hpA += heal;
+        reanimatedA += 1;
+      }
+    }
+    if (wgRegenSecB && hpB > 0 && hpB < baseHpB) {
+      wgRegenTimerB += dt;
+      if (wgRegenTimerB >= wgRegenSecB) {
+        wgRegenTimerB -= wgRegenSecB;
+        const heal = Math.min(baseHpB - hpB, hpPerModelB * Math.max(1, Math.min(4, Math.round(plan.countB))));
+        hpB += heal;
+        reanimatedB += 1;
       }
     }
 
@@ -1062,6 +1348,8 @@ export function simulateDuel(
     reanimatedB,
     reinforcedA,
     reinforcedB,
+    abilityCastsA,
+    abilityCastsB,
     method: plan.method,
     initialCostA: Math.round(plan.initialCostA),
     initialCostB: Math.round(plan.initialCostB),
@@ -1116,7 +1404,7 @@ const duelComputationCache = new Map<string, DuelComputationResult>();
 
 function makeDuelCacheKey(units: Dow4Unit[], s: SimSettings): string {
   const disabled = s.useFactionTechs ? [...(s.disabledTechIds || [])].sort().join(',') : '';
-  return `${units.length}|${s.wargearMode}|${s.veterancyLevel}|${s.useFactionTechs ? 1 : 0}:${disabled}|${s.powerWeight}|${s.dominionWeight}|${s.upkeepMinutes}|${s.includeReinforce ? 1 : 0}|${s.popCap}|${s.useCover ? 1 : 0}|${s.useFactionPassives ? 1 : 0}|${s.startDistance}|${s.scope}`;
+  return `${units.length}|${s.wargearMode}|${s.veterancyLevel}|${s.useFactionTechs ? 1 : 0}:${disabled}|${s.powerWeight}|${s.dominionWeight}|${s.upkeepMinutes}|${s.includeReinforce ? 1 : 0}|${s.popCap}|${s.useCover ? 1 : 0}|${s.useFactionPassives ? 1 : 0}|${s.useActiveAbilities ? 1 : 0}|${s.startDistance}|${s.scope}`;
 }
 
 export function getCachedDuels(units: Dow4Unit[], settings: SimSettings): DuelComputationResult | null {
@@ -1164,7 +1452,7 @@ const rawDuelRowsCache = new Map<string, RawDuelRowData[]>();
 
 function makeRawDuelCacheKey(units: Dow4Unit[], s: SimSettings): string {
   const disabled = s.useFactionTechs ? [...(s.disabledTechIds || [])].sort().join(',') : '';
-  return `${units.length}|${s.veterancyLevel}|${s.useFactionTechs ? 1 : 0}:${disabled}|${s.powerWeight}|${s.dominionWeight}|${s.upkeepMinutes}|${s.includeReinforce ? 1 : 0}|${s.popCap}|${s.useCover ? 1 : 0}|${s.useFactionPassives ? 1 : 0}|${s.startDistance}`;
+  return `${units.length}|${s.veterancyLevel}|${s.useFactionTechs ? 1 : 0}:${disabled}|${s.powerWeight}|${s.dominionWeight}|${s.upkeepMinutes}|${s.includeReinforce ? 1 : 0}|${s.popCap}|${s.useCover ? 1 : 0}|${s.useFactionPassives ? 1 : 0}|${s.useActiveAbilities ? 1 : 0}|${s.startDistance}`;
 }
 
 /**

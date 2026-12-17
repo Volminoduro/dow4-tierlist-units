@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Database, RefreshCw, RotateCcw, Search, Swords, Trophy } from 'lucide-react';
-import { ARMOUR_TYPES, FACTIONS, FACTION_ORDER, labelArmour } from '../data/dow4Metadata';
+import { ARMOUR_TYPES, FACTIONS, FACTION_ORDER, getUnitName, labelArmour, matchesUnitSearch } from '../data/dow4Metadata';
 import { getWargearInfo } from '../data/dow4WargearMeta';
 import { DEFAULT_ARMY_FRAME } from '../sim/armySim';
 import {
@@ -263,7 +263,7 @@ export function CompositionsView({
             if (!u) return false;
             const wg = s.wargearIdx != null && s.wargearIdx >= 0 ? u.wargear[s.wargearIdx] : null;
             return (
-              u.name.toLowerCase().includes(q) ||
+              matchesUnitSearch(u, q) ||
               (wg ? wg.name.toLowerCase().includes(q) : false)
             );
           });
@@ -714,13 +714,14 @@ export function CompositionsView({
                       const wgIdx = slot.wargearIdx ?? -1;
                       const wg = wgIdx >= 0 && wgIdx < u.wargear.length ? u.wargear[wgIdx] : null;
                       const wgInfo = wg ? getWargearInfo(u, wg) : null;
+                      const uName = getUnitName(u, lang);
                       return (
                         <button
                           key={`${slot.unitId}:${wgIdx}`}
                           type="button"
                           data-unit-trigger="true"
                           onClick={() => onSelectVariant(makeVariantId(u.id, wgIdx))}
-                          title={`${u.name}${wg ? ` (${wg.name})` : ''} ×${slot.count}`}
+                          title={`${uName}${wg ? ` (${wg.name})` : ''} ×${slot.count}`}
                           className="group flex flex-col w-[84px] rounded-sm border border-[#2E3545] bg-[#0B0E14] p-1.5 text-left hover:border-[#C99B3B] transition-colors cursor-pointer"
                         >
                           <div className="relative w-full aspect-[3/5] overflow-hidden rounded-xs border border-[#272D38] bg-[#090B0E]">
@@ -738,7 +739,7 @@ export function CompositionsView({
                             )}
                           </div>
                           <div className="mt-1 text-[10px] font-medium text-stone-200 truncate group-hover:text-[#F0CA73]">
-                            {u.name}
+                            {uName}
                           </div>
                           <div className="text-[9px] text-stone-400 truncate">
                             {wg ? wg.name : lang === 'fr' ? 'Base' : 'Default'}
@@ -870,7 +871,7 @@ export function CompositionsView({
                   >
                     <span className="flex items-center gap-2 min-w-0">
                       <UnitPortrait unit={u} className="w-5 h-8 rounded-xs border border-[#2F3643]" />
-                      <span className="truncate text-stone-200">{u.name}</span>
+                      <span className="truncate text-stone-200">{getUnitName(u, lang)}</span>
                     </span>
                     <span className="font-mono-num text-[11px] text-stone-400 shrink-0">
                       ×{up.avgCount} · <strong className="text-[#F0CA73]">{up.presencePct}%</strong>

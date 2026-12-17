@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { ArrowLeftRight, Clock, Shield, Swords } from 'lucide-react';
 import { getVeterancySprite } from '../data/dow4Assets';
-import { FACTIONS, FACTION_ORDER, labelArmour } from '../data/dow4Metadata';
+import { FACTIONS, FACTION_ORDER, getUnitName, labelArmour } from '../data/dow4Metadata';
 import { formatWargearDeltas, getWargearColumns, getWargearInfo } from '../data/dow4WargearMeta';
 import { computeEffectiveCost, getEffectiveUnitProfile, hasSimulatableWargearStats, planDuel, simulateDuel } from '../sim/dow4Sim';
 import type { Dow4Unit, Lang, SimSettings } from '../types/dow4';
@@ -179,7 +179,7 @@ export function DuelLabView({
                       .filter((u) => u.faction === fid)
                       .map((u) => (
                         <option key={u.id} value={u.id}>
-                          {u.name}
+                          {getUnitName(u, lang)}
                         </option>
                       ))}
                   </optgroup>
@@ -377,7 +377,7 @@ export function DuelLabView({
                       .filter((u) => u.faction === fid)
                       .map((u) => (
                         <option key={u.id} value={u.id}>
-                          {u.name}
+                          {getUnitName(u, lang)}
                         </option>
                       ))}
                   </optgroup>
@@ -573,16 +573,16 @@ export function DuelLabView({
             <div>
               <h2 className="font-display text-2xl font-extrabold uppercase tracking-wide">
                 {res.winner === 'A' ? (
-                  <span className="text-sky-400">{unitA.name} {lang === 'fr' ? 'l’emporte' : 'wins'}</span>
+                  <span className="text-sky-400">{getUnitName(unitA, lang)} {lang === 'fr' ? 'l’emporte' : 'wins'}</span>
                 ) : res.winner === 'B' ? (
-                  <span className="text-red-400">{unitB.name} {lang === 'fr' ? 'l’emporte' : 'wins'}</span>
+                  <span className="text-red-400">{getUnitName(unitB, lang)} {lang === 'fr' ? 'l’emporte' : 'wins'}</span>
                 ) : (
                   <span className="text-stone-200">{lang === 'fr' ? 'Égalité parfaite' : 'Exact Draw'}</span>
                 )}
               </h2>
               <p className="text-xs text-stone-400 font-mono-num flex flex-wrap items-center gap-2">
                 <span>
-                  {res.countA}× {unitA.name} ({res.strategyA}) vs {res.countB}× {unitB.name} ({res.strategyB}) · {res.duration} s
+                  {res.countA}× {getUnitName(unitA, lang)} ({res.strategyA}) vs {res.countB}× {getUnitName(unitB, lang)} ({res.strategyB}) · {res.duration} s
                 </span>
                 {(() => {
                   const badge =
@@ -688,24 +688,41 @@ export function DuelLabView({
           </div>
           <div className="dow-subpanel rounded-sm p-3">
             <span className="text-stone-400 block">
-              {res.reinforcedA > 0 || res.reinforcedB > 0
+              {res.abilityCastsA > 0 || res.abilityCastsB > 0
                 ? lang === 'fr'
-                  ? 'Renforts / Réanim.'
-                  : 'Reinforce / Reanim.'
-                : lang === 'fr'
-                  ? 'Réanimations'
-                  : 'Reanimations'}
+                  ? 'Capacités actives (A / B)'
+                  : 'Active Abilities (A / B)'
+                : res.reinforcedA > 0 || res.reinforcedB > 0
+                  ? lang === 'fr'
+                    ? 'Renforts / Réanim.'
+                    : 'Reinforce / Reanim.'
+                  : lang === 'fr'
+                    ? 'Réanimations'
+                    : 'Reanimations'}
             </span>
             <span className="font-mono-num text-lg font-bold text-emerald-400">
-              {res.reinforcedA > 0 || res.reinforcedB > 0
-                ? `+${res.reinforcedA} / +${res.reinforcedB}`
-                : `${res.reanimatedA} / ${res.reanimatedB}`}
+              {res.abilityCastsA > 0 || res.abilityCastsB > 0
+                ? `⚡ ${res.abilityCastsA} / ${res.abilityCastsB}`
+                : res.reinforcedA > 0 || res.reinforcedB > 0
+                  ? `+${res.reinforcedA} / +${res.reinforcedB}`
+                  : `${res.reanimatedA} / ${res.reanimatedB}`}
             </span>
-            {(res.reinforcedA > 0 || res.reinforcedB > 0) && (res.reanimatedA > 0 || res.reanimatedB > 0) && (
-              <span className="block text-[11px] text-stone-500 font-mono-num mt-0.5">
-                {lang === 'fr' ? 'réanim.' : 'reanim.'} {res.reanimatedA} / {res.reanimatedB}
-              </span>
-            )}
+            {(res.abilityCastsA > 0 || res.abilityCastsB > 0) &&
+              (res.reanimatedA > 0 || res.reanimatedB > 0 || res.reinforcedA > 0 || res.reinforcedB > 0) && (
+                <span className="block text-[11px] text-stone-500 font-mono-num mt-0.5">
+                  {res.reinforcedA > 0 || res.reinforcedB > 0
+                    ? `${lang === 'fr' ? 'renf.' : 'rf.'} +${res.reinforcedA}/+${res.reinforcedB}`
+                    : `${lang === 'fr' ? 'réanim.' : 'reanim.'} ${res.reanimatedA}/${res.reanimatedB}`}
+                </span>
+              )}
+            {res.abilityCastsA === 0 &&
+              res.abilityCastsB === 0 &&
+              (res.reinforcedA > 0 || res.reinforcedB > 0) &&
+              (res.reanimatedA > 0 || res.reanimatedB > 0) && (
+                <span className="block text-[11px] text-stone-500 font-mono-num mt-0.5">
+                  {lang === 'fr' ? 'réanim.' : 'reanim.'} {res.reanimatedA} / {res.reanimatedB}
+                </span>
+              )}
           </div>
         </div>
 
@@ -715,8 +732,8 @@ export function DuelLabView({
             <div className="flex items-center justify-between text-xs text-stone-400">
               <span>{lang === 'fr' ? 'Évolution des PV (%) au fil du combat' : 'Squad HP (%) over combat time'}</span>
               <div className="flex items-center gap-4">
-                <span className="text-sky-400 font-medium">— {unitA.name}</span>
-                <span className="text-red-400 font-medium">— {unitB.name}</span>
+                <span className="text-sky-400 font-medium">— {getUnitName(unitA, lang)}</span>
+                <span className="text-red-400 font-medium">— {getUnitName(unitB, lang)}</span>
               </div>
             </div>
             <svg

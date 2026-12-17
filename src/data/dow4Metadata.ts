@@ -203,3 +203,109 @@ export function labelRole(role: string, lang: Lang): string {
   if (lang === 'en') return role;
   return ROLE_LABEL_FR[role] || role;
 }
+
+/** Traductions françaises officielles (Codex Warhammer 40,000 / Dawn of War IV) des 63 unités, indexées par slug. */
+export const UNIT_NAME_FR: Record<string, string> = {
+  // Space Marines
+  'assault-intercessor-squad': 'Escouade d’Intercessors d’Assaut',
+  'bladeguard-veteran-squad': 'Escouade de Vétérans Bladeguard',
+  captain: 'Capitaine',
+  chaplain: 'Chapelain',
+  'chief-librarian': 'Maître Archiviste',
+  'company-master': 'Maître de Compagnie',
+  'eliminator-squad': 'Escouade d’Éliminators',
+  'eradicator-squad': 'Escouade d’Éradicators',
+  'gladiator-reaper': 'Gladiator Reaper',
+  'infiltrator-squad': 'Escouade d’Infiltrators',
+  'intercessor-squad': 'Escouade d’Intercessors',
+  'invictor-tactical-warsuit': 'Exo-harnais Tactique Invictor',
+  'outrider-squad': 'Escouade d’Outriders',
+  'redemptor-dreadnought': 'Dreadnought Redemptor',
+  'repulsor-executioner': 'Repulsor Executioner',
+  'terminator-squad': 'Escouade Terminator',
+
+  // Orks
+  'beast-snagga-boyz': 'Boyz Alpagueurs',
+  beastboss: 'Boss Alpagueur',
+  'beastboss-on-squigosaur': 'Boss Alpagueur sur Squigosaure',
+  'bomb-squig-horde-orks': 'Horde de Squigs-bombes',
+  buzzsnap: 'Buzzsnap',
+  'deff-dread': 'Dread eud’ la Mort',
+  deffkoptas: 'Kopters',
+  'flash-gitz': 'Frimeurs',
+  gorkanaut: 'Gorkanaut',
+  gretchin: 'Gretchins',
+  gunwagon: 'Chariot Kannon',
+  meganobz: 'Méganobz',
+  mekboy: 'Mek',
+  'shoota-boyz': 'Boyz Fling’',
+  'slugga-boyz': 'Boyz Kikoup’',
+  'squighog-boyz': 'Boyz sur Squigliers',
+  stormboyz: 'Chokboyz',
+  warboss: 'Big Boss',
+  wurrboy: 'Wurrboy',
+
+  // Nécrons
+  'c-tan-shard-of-the-void-dragon': 'Écharde C’tan du Dragon du Néant',
+  'canoptek-doomstalker': 'Rôdeur du Destin Canoptek',
+  'canoptek-scarabs': 'Scarabées Canoptek',
+  'canoptek-spyder': 'Mécarachnide Canoptek',
+  'canoptek-wraiths': 'Spectres Canoptek',
+  chronomancer: 'Chronomancien',
+  deathmarks: 'Traqueurs',
+  immortals: 'Immortels',
+  'lokhust-heavy-destroyer': 'Destroyer Lourd Lokhust',
+  lychguards: 'Factionnaires',
+  monolith: 'Monolithe',
+  'necron-warriors': 'Guerriers Nécrons',
+  'skorpekh-destroyers': 'Destroyers Skorpekh',
+  'skorpekh-lord': 'Seigneur Skorpekh',
+  'triarch-stalker': 'Rôdeur du Triarcat',
+
+  // Adeptus Mechanicus
+  'corpuscarii-electro-priests': 'Électro-prêtres Corpuscarii',
+  'cybernetica-datasmith': 'Datasmith Cybernetica',
+  'ironstrider-ballistarius': 'Ballistarius Ironstrider',
+  'kastelan-robot-maniple': 'Manipule de Robots Kastelan',
+  'kataphron-breachers': 'Briseurs Kataphron',
+  'kataphron-destroyers': 'Destroyers Kataphron',
+  'onager-dunecrawler': 'Onagre des Dunes',
+  'sicarian-ruststalkers': 'Ruststalkers Sicarians',
+  'skitarii-marshal': 'Maréchal Skitarii',
+  'skitarii-rangers': 'Rangers Skitarii',
+  'skitarii-vanguards': 'Patrouilleurs Skitarii',
+  'skorpius-disintegrator': 'Désintégrateur Skorpius',
+  technoarcheologist: 'Technoarchéologue',
+};
+
+function normalizeSearch(s: string): string {
+  return s
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[’']/g, "'");
+}
+
+/** Retourne le nom localisé de l'unité selon la langue active (FR / EN). */
+export function getUnitName(unit: { slug: string; name: string }, lang: Lang): string {
+  if (lang === 'en') return unit.name;
+  return UNIT_NAME_FR[unit.slug] ?? unit.name;
+}
+
+/** Recherche bilingue (FR + EN + rôle), insensible aux accents et apostrophes. */
+export function matchesUnitSearch(
+  unit: { slug: string; name: string; role?: string },
+  query: string
+): boolean {
+  const q = normalizeSearch(query.trim());
+  if (!q) return true;
+  if (normalizeSearch(unit.name).includes(q)) return true;
+  const fr = UNIT_NAME_FR[unit.slug];
+  if (fr && normalizeSearch(fr).includes(q)) return true;
+  if (unit.role) {
+    if (normalizeSearch(unit.role).includes(q)) return true;
+    const roleFr = ROLE_LABEL_FR[unit.role];
+    if (roleFr && normalizeSearch(roleFr).includes(q)) return true;
+  }
+  return false;
+}

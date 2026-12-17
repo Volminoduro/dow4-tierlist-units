@@ -1,6 +1,6 @@
 import { type Dispatch, type SetStateAction, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeftRight, Minus, Play, Plus, Search, Swords, Trash2 } from 'lucide-react';
-import { ARMOUR_TYPES, FACTIONS, FACTION_ORDER, TIER_STYLE, labelArmour } from '../data/dow4Metadata';
+import { ARMOUR_TYPES, FACTIONS, FACTION_ORDER, TIER_STYLE, getUnitName, labelArmour, matchesUnitSearch } from '../data/dow4Metadata';
 import {
   DEFAULT_ARMY_CONSTRAINTS,
   indexUnitsById,
@@ -268,11 +268,11 @@ export function ArmyBattleView({
     armourFilter: ArmourType | 'all',
     setArmourFilter: (a: ArmourType | 'all') => void
   ) => {
-    const q = query.trim().toLowerCase();
+    const q = query.trim();
     const factionUnits = units.filter((u) => {
       if (u.faction !== comp.faction) return false;
       if (armourFilter !== 'all' && u.armourType !== armourFilter) return false;
-      if (q && !u.name.toLowerCase().includes(q) && !u.role.toLowerCase().includes(q)) return false;
+      if (q && !matchesUnitSearch(u, q)) return false;
       return true;
     });
     const countByUnit = new Map<string, number>();
@@ -361,7 +361,7 @@ export function ArmyBattleView({
                     <UnitPortrait unit={u} className="w-6 h-10 rounded-xs border border-[#2F3643]" />
                     <div className="min-w-0 flex-1">
                       <div className="font-medium text-stone-100 truncate">
-                        {u.name}{' '}
+                        {getUnitName(u, lang)}{' '}
                         <span className="font-mono-num text-[10px] text-stone-400">
                           ({u.pop === 0 ? 'Cmd' : `${u.pop * slot.count} pop`} · {unitCost * slot.count})
                         </span>
@@ -453,6 +453,7 @@ export function ArmyBattleView({
               const sum = summaries[bestVid] || summaries[u.id];
               const ts = TIER_STYLE[sum?.tier || 'C'];
               const cnt = countByUnit.get(u.id) || 0;
+              const uName = getUnitName(u, lang);
               return (
                 <button
                   key={u.id}
@@ -468,7 +469,7 @@ export function ArmyBattleView({
                       adjustSlot(setter, u.id, -1);
                     }
                   }}
-                  title={`${u.name} · ${u.pop === 0 ? 'Cmd' : `${u.pop} pop`} · Tier ${sum?.tier || '?'}`}
+                  title={`${uName} · ${u.pop === 0 ? 'Cmd' : `${u.pop} pop`} · Tier ${sum?.tier || '?'}`}
                   className={`group relative flex flex-col min-w-0 rounded-xs border p-1 text-left transition-all cursor-pointer ${
                     cnt > 0
                       ? 'border-[#C99B3B] bg-[#1C1A12]'
@@ -489,7 +490,7 @@ export function ArmyBattleView({
                     )}
                   </div>
                   <div className="mt-1 text-[10px] leading-tight font-medium text-stone-200 truncate group-hover:text-[#F0CA73]">
-                    {u.name}
+                    {uName}
                   </div>
                   <div className="font-mono-num text-[9px] text-stone-500">
                     {u.pop === 0 ? 'Cmd' : `${u.pop}p`}
@@ -787,7 +788,7 @@ export function ArmyBattleView({
                           <span className="flex items-center gap-2 min-w-0">
                             <UnitPortrait unit={u} className="w-5 h-8 rounded-xs border border-[#2F3643]" />
                             <span className="font-medium text-stone-100 truncate">
-                              ×{rep.initialCount} {u.name}
+                              ×{rep.initialCount} {getUnitName(u, lang)}
                               {wg ? <span className="text-[#F0CA73] ml-1 text-[10px]">({wg.name})</span> : null}
                             </span>
                           </span>
@@ -803,8 +804,9 @@ export function ArmyBattleView({
                           <div className="flex-1 h-1.5 rounded-sm bg-[#222732] overflow-hidden">
                             <div className={`h-full transition-all duration-75 ${side.bar}`} style={{ width: `${shownPct}%` }} />
                           </div>
-                          <span className="font-mono-num text-[10px] text-stone-400 w-24 text-right">
+                          <span className="font-mono-num text-[10px] text-stone-400 shrink-0 text-right">
                             {rep.damageDealt.toLocaleString()} {lang === 'fr' ? 'dég.' : 'dmg'}
+                            {rep.abilityCasts ? ` · ⚡${rep.abilityCasts}` : ''}
                           </span>
                         </div>
                       </div>
