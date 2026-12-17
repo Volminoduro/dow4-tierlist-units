@@ -495,32 +495,6 @@ export function TierListView({
       ) : viewMode === 'tiers' ? (
         /* VUE TIERS S -> F (tuiles compactes façon HUD DoW4) */
         <div className="space-y-2">
-          {/* Rappel compact du critère de séparation des tiers */}
-          <div className="dow-subpanel rounded-xs px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] text-[#A8A49B]">
-            <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 min-w-0">
-              <span className="font-display text-[10px] font-bold uppercase tracking-wider text-[#C5AC6B]">
-                {lang === 'fr' ? 'Séparation des tiers' : 'Tier Separation'}
-              </span>
-              <span aria-hidden="true" className="text-[#4A4844]">·</span>
-              <span>
-                {lang === 'fr'
-                  ? 'Percentile du score ='
-                  : 'Percentile of score ='}
-              </span>
-              <span className="font-mono-num text-[10.5px] text-[#ECE7DC]">
-                {lang === 'fr' ? '% victoires + 0,15 × marge' : 'win% + 0.15 × margin'}
-              </span>
-            </div>
-            <span className="inline-flex items-center gap-1 rounded-xs border border-[#32302C] bg-[#141415] px-1.5 py-0.5 text-[10px] text-[#CFCAC0] whitespace-nowrap">
-              <span className="text-[#8E8A82]">
-                {lang === 'fr' ? 'Périmètre :' : 'Scope:'}
-              </span>
-              <span className="font-medium text-[#E8D5A3]">
-                {settings.scope === 'armour' ? c.scopeArmour : c.scopeAll}
-              </span>
-            </span>
-          </div>
-
           {TIER_ORDER.map((tier) => {
             const tierVariants = variants
               .filter((v) => summaries[v.variantId]?.tier === tier)
@@ -530,36 +504,37 @@ export function TierListView({
             const wrPcts = tierVariants.map((v) => Math.round((summaries[v.variantId]?.winRate || 0) * 100));
             const minWr = Math.min(...wrPcts);
             const maxWr = Math.max(...wrPcts);
-            const wrRangeLabel = minWr === maxWr ? `${maxWr}%` : `${minWr}–${maxWr}%`;
-            const scopeLabel = settings.scope === 'armour' ? c.scopeArmour : c.scopeAll;
+            const wrRangeLabel =
+              tier === 'S'
+                ? `≥ ${minWr}%`
+                : tier === 'F'
+                  ? `≤ ${maxWr}%`
+                  : minWr === maxWr
+                    ? `${maxWr}%`
+                    : `${minWr}–${maxWr}%`;
             const tierTooltip =
               lang === 'fr'
-                ? `Tier ${tier} (${ts.pctRange} · ${ts.topLabelFr}) — ${ts.descFr}. Critère : percentile de (% victoires + 0,15 × marge moyenne), périmètre : ${scopeLabel}. Plage de victoires observée : ${wrRangeLabel}.`
-                : `Tier ${tier} (${ts.pctRange} · ${ts.topLabelEn}) — ${ts.descEn}. Criterion: percentile of (win% + 0.15 × avg margin), scope: ${scopeLabel}. Observed win rate range: ${wrRangeLabel}.`;
+                ? `Tier ${tier} (${wrRangeLabel} de victoires) — ${ts.descFr}`
+                : `Tier ${tier} (${wrRangeLabel} win rate) — ${ts.descEn}`;
 
             return (
               <div
                 key={tier}
-                className="dow-panel grid grid-cols-1 sm:grid-cols-[88px_1fr] rounded-xs overflow-hidden"
+                className="dow-panel grid grid-cols-1 sm:grid-cols-[76px_1fr] rounded-xs overflow-hidden"
               >
-                {/* Tier Letter & Separation Criterion Column */}
+                {/* Tier Letter & Win-Rate Bracket Column */}
                 <div
                   className={`flex sm:flex-col items-center justify-between sm:justify-center gap-1.5 sm:gap-1 px-3 sm:px-1.5 py-1.5 sm:py-2.5 border-b sm:border-b-0 sm:border-r border-[#2B2A28] text-center ${ts.bg}`}
                   title={tierTooltip}
                 >
-                  <div className="flex sm:flex-col items-baseline sm:items-center gap-2 sm:gap-0.5">
-                    <span className={`font-display text-2xl sm:text-3xl font-extrabold leading-none ${ts.text}`}>
-                      {tier}
-                    </span>
-                    <span className="font-mono-num text-[10px] font-semibold text-[#E2DDD2]/90 whitespace-nowrap">
-                      {ts.pctRange}
-                    </span>
-                  </div>
-                  <div className="flex sm:flex-col items-center gap-2 sm:gap-0.5 text-[9.5px] leading-tight text-[#A5A199]">
-                    <span className="font-mono-num text-[#C5C1B8] whitespace-nowrap">
+                  <span className={`font-display text-2xl sm:text-3xl font-extrabold leading-none ${ts.text}`}>
+                    {tier}
+                  </span>
+                  <div className="flex sm:flex-col items-center gap-2 sm:gap-0.5 text-[10px] leading-tight">
+                    <span className="font-mono-num font-semibold text-[#E2DDD2]/90 whitespace-nowrap">
                       {wrRangeLabel}
                     </span>
-                    <span className="whitespace-nowrap text-[#8E8A82]">
+                    <span className="font-mono-num text-[9.5px] text-[#8E8A82] whitespace-nowrap">
                       {tierVariants.length} {lang === 'fr' ? (tierVariants.length > 1 ? 'unités' : 'unité') : (tierVariants.length > 1 ? 'units' : 'unit')}
                     </span>
                   </div>

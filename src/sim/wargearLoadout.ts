@@ -290,10 +290,11 @@ export function expandUnitWargearLoadouts(units: Dow4Unit[]): Dow4Unit[] {
         const weaponIdxs: number[] = [];
         const staticDefIdxs: number[] = [];
         atomicWargear.forEach((wg, idx) => {
-          if (wg.rangedByArmour || wg.meleeByArmour || /thunder hammer\/storm shield/i.test(wg.name)) {
-            if (wg.hpBonus === 0 && wg.armBonus === 0) weaponIdxs.push(idx);
-          } else if (wg.hpBonus > 0 || wg.armBonus > 0) {
+          const isHardened = /hardened commander/i.test(wg.name);
+          if (isHardened || ((wg.hpBonus > 0 || wg.armBonus > 0) && !wg.rangedByArmour && !wg.meleeByArmour)) {
             staticDefIdxs.push(idx);
+          } else if (wg.rangedByArmour || wg.meleeByArmour || /thunder hammer\/storm shield/i.test(wg.name)) {
+            weaponIdxs.push(idx);
           }
         });
         if (weaponIdxs.length > 0 && staticDefIdxs.length > 0) {

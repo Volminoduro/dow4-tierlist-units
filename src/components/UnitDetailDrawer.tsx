@@ -890,11 +890,18 @@ export function UnitDetailDrawer({
 
                     {/* Column Items Stack */}
                     <div className="p-1.5 space-y-1 flex-1">
-                      {col.items.map(({ wg, idx }, itemPos) => {
+                      {(() => {
+                        const selectedChainPos =
+                          col.rule === 'chain'
+                            ? col.items.findIndex((it) => getSelectedSlots(it.idx) > 0)
+                            : -1;
+                        return col.items.map(({ wg, idx }, itemPos) => {
                         const simulatable = hasSimulatableWargearStats(wg);
                         const maxS = wg.maxSlots ?? 1;
                         const selectedSlots = getSelectedSlots(idx);
-                        const isSelected = selectedSlots > 0;
+                        const isIncludedByHigherTier =
+                          col.rule === 'chain' && selectedChainPos > itemPos;
+                        const isSelected = selectedSlots > 0 || isIncludedByHigherTier;
                         const isInspected = inspectedIdx === idx;
                         // Pour les armes multi-slots, afficher le score plein-slots si disponible
                         const fullSlotIdx =
@@ -919,8 +926,13 @@ export function UnitDetailDrawer({
                               </div>
                             )}
                             {itemPos > 0 && col.rule === 'chain' && (
-                              <div className="flex justify-center my-0.5 text-[#6CC7E3]">
+                              <div
+                                className={`flex items-center justify-center gap-1 my-0.5 text-[9px] font-mono-num ${
+                                  selectedChainPos >= itemPos ? 'text-[#C5AC6B] font-semibold' : 'text-[#6CC7E3]'
+                                }`}
+                              >
                                 <ArrowDown className="w-3 h-3" />
+                                <span>{lang === 'fr' ? 'cumul I + II' : 'stacks I + II'}</span>
                               </div>
                             )}
 
@@ -934,13 +946,21 @@ export function UnitDetailDrawer({
                                   handleToggleColumnItem(col, idx);
                                 }
                               }}
-                              title={`${wg.name}${maxS > 1 ? ` (×${maxS} slots)` : ''} — ${lang === 'fr' ? info.descFr : info.descEn}`}
+                              title={`${wg.name}${maxS > 1 ? ` (×${maxS} slots)` : ''}${
+                                col.rule === 'chain' && itemPos > 0
+                                  ? lang === 'fr'
+                                    ? ' — Cumul Palier I + II (coût et bonus totaux)'
+                                    : ' — Cumulative Tier I + II (total cost and bonuses)'
+                                  : ''
+                              } — ${lang === 'fr' ? info.descFr : info.descEn}`}
                               className={`w-full rounded-xs border p-1.5 text-left transition-colors cursor-pointer space-y-1 focus:outline-none focus-visible:ring-1 focus-visible:ring-[#C5AC6B] ${
-                                isSelected
+                                selectedSlots > 0
                                   ? 'border-[#C5AC6B] bg-[#211D14] shadow-[inset_0_1px_0_rgba(197,172,107,0.2)]'
-                                  : isInspected
-                                    ? 'border-[#5C533D] bg-[#191815]'
-                                    : 'border-[#272624] bg-[#121213] hover:border-[#4B4842] hover:bg-[#171718]'
+                                  : isIncludedByHigherTier
+                                    ? 'border-[#8A784B]/80 bg-[#1B1811]'
+                                    : isInspected
+                                      ? 'border-[#5C533D] bg-[#191815]'
+                                      : 'border-[#272624] bg-[#121213] hover:border-[#4B4842] hover:bg-[#171718]'
                               } ${!simulatable ? 'opacity-90' : ''}`}
                             >
                               <div className="flex items-center gap-1.5">
@@ -960,6 +980,11 @@ export function UnitDetailDrawer({
                                     {maxS > 1 && (
                                       <span className="font-mono-num text-[9.5px] font-bold text-[#DFC98E] bg-[#1A1710] border border-[#52472F] rounded-xs px-1 leading-4 shrink-0">
                                         {selectedSlots}/{maxS}
+                                      </span>
+                                    )}
+                                    {isIncludedByHigherTier && (
+                                      <span className="font-mono-num text-[9px] font-semibold text-[#C5AC6B] bg-[#241E11] border border-[#6E5C35] rounded-xs px-1 leading-4 shrink-0">
+                                        {lang === 'fr' ? 'Inclus' : 'Included'}
                                       </span>
                                     )}
                                   </div>
@@ -1060,7 +1085,8 @@ export function UnitDetailDrawer({
                             </div>
                           </div>
                         );
-                      })}
+                      });
+                      })()}
                     </div>
                   </div>
                 );
