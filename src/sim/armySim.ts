@@ -3,6 +3,7 @@ import {
   getUnitActiveAbilities,
   getWargearRegenModelSec,
 } from '../data/dow4Abilities';
+import { getFactionTechs } from '../data/dow4Techs';
 import {
   MELEE_RANGE,
   computeAbilityBurstDamage,
@@ -58,30 +59,84 @@ export function indexUnitsById(units: Dow4Unit[]): Record<string, Dow4Unit> {
   return map;
 }
 
-/** Normalise et fusionne les emplacements identiques (même unité + même équipement) pour déduplication / cache. */
+/** Résout les paramètres de simulation (XP + technologies combinatoires) pour un emplacement d'armée donné. */
+export function resolveSlotSimSettings(
+  baseSettings: SimSettings,
+  comp: Pick<ArmyComposition, 'faction' | 'veterancyLevel' | 'enabledTechIds'>,
+  slot?: Pick<ArmySlot, 'veterancyLevel' | 'enabledTechIds'>
+): SimSettings {
+  const vet = slot?.veterancyLevel ?? comp.veterancyLevel ?? baseSettings.veterancyLevel;
+  const explicitTechs =
+    slot?.enabledTechIds !== undefined
+      ? slot.enabledTechIds
+      : comp.enabledTechIds !== undefined
+        ? comp.enabledTechIds
+        : undefined;
+
+  if (vet === baseSettings.veterancyLevel && explicitTechs === undefined) {
+    return baseSettings;
+  }
+
+  if (explicitTechs === undefined) {
+    return {
+      ...baseSettings,
+      veterancyLevel: vet,
+    };
+  }
+
+  const enabledSet = new Set(explicitTechs);
+  const factionTechIds = getFactionTechs(comp.faction).map((t) => t.id);
+  const disabledTechIds = factionTechIds.filter((id) => !enabledSet.has(id));
+  return {
+    ...baseSettings,
+    veterancyLevel: vet,
+    useFactionTechs: enabledSet.size > 0,
+    disabledTechIds,
+  };
+}
+
+function slotIdentityKey(s: ArmySlot): string {
+  const wg = s.wargearIdx ?? -1;
+  const vet = s.veterancyLevel !== undefined ? `:v${s.veterancyLevel}` : '';
+  const techs =
+    s.enabledTechIds !== undefined ? `:t${[...new Set(s.enabledTechIds)].sort().join('+')}` : '';
+  return `${s.unitId}:${wg}${vet}${techs}`;
+}
+
+/** Normalise et fusionne les emplacements identiques (même unité, équipement, XP et techs) pour déduplication / cache. */
 export function normalizeArmySlots(slots: ArmySlot[]): ArmySlot[] {
   const merged = new Map<string, ArmySlot>();
   for (const s of slots) {
     const count = Math.floor(s.count);
     if (count <= 0) continue;
     const wg = s.wargearIdx ?? -1;
-    const key = `${s.unitId}:${wg}`;
+    const key = slotIdentityKey(s);
     const prev = merged.get(key);
     if (prev) {
       prev.count += count;
     } else {
-      merged.set(key, { unitId: s.unitId, count, wargearIdx: wg });
+      const nextSlot: ArmySlot = { unitId: s.unitId, count, wargearIdx: wg };
+      if (s.veterancyLevel !== undefined) nextSlot.veterancyLevel = s.veterancyLevel;
+      if (s.enabledTechIds !== undefined) {
+        nextSlot.enabledTechIds = [...new Set(s.enabledTechIds)].sort();
+      }
+      merged.set(key, nextSlot);
     }
   }
-  return [...merged.values()].sort((a, b) =>
-    a.unitId === b.unitId ? (a.wargearIdx ?? -1) - (b.wargearIdx ?? -1) : a.unitId.localeCompare(b.unitId)
-  );
+  return [...merged.values()].sort((a, b) => {
+    if (a.unitId !== b.unitId) return a.unitId.localeCompare(b.unitId);
+    const wgDiff = (a.wargearIdx ?? -1) - (b.wargearIdx ?? -1);
+    if (wgDiff !== 0) return wgDiff;
+    const vetDiff = (a.veterancyLevel ?? -1) - (b.veterancyLevel ?? -1);
+    if (vetDiff !== 0) return vetDiff;
+    return slotIdentityKey(a).localeCompare(slotIdentityKey(b));
+  });
 }
 
 /** Clé canonique unique d'une composition (utilisée pour le pool Elo et le cache de combats). */
 export function canonicalArmyKey(faction: FactionId, slots: ArmySlot[]): string {
   const norm = normalizeArmySlots(slots);
-  return `${faction}|${norm.map((s) => `${s.unitId}:${s.wargearIdx ?? -1}x${s.count}`).join(',')}`;
+  return `${faction}|${norm.map((s) => `${slotIdentityKey(s)}x${s.count}`).join(',')}`;
 }
 
 /** Valide une composition selon les règles DoW4 (faction, limite de pop, budget ressources, plafond de Commandant). */
@@ -122,7 +177,8 @@ export function validateArmy(
     }
     const wg = wgIdx >= 0 && wgIdx < u.wargear.length ? u.wargear[wgIdx] : null;
 
-    const unitCost = computeEffectiveCost(u, settings, wg ? wgIdx : -1);
+    const slotSettings = resolveSlotSimSettings(settings, comp, slot);
+    const unitCost = computeEffectiveCost(u, slotSettings, wg ? wgIdx : -1);
     totalCost += unitCost * slot.count;
     totalPop += u.pop * slot.count;
     totalReq += (u.req + (wg ? wg.req : 0)) * slot.count;
@@ -190,18 +246,19 @@ export function computeArmyRoleBreakdown(
     const u = unitById[slot.unitId];
     if (!u) continue;
     const wgIdx = slot.wargearIdx ?? -1;
-    const slotCost = computeEffectiveCost(u, settings, wgIdx) * slot.count;
+    const slotSettings = resolveSlotSimSettings(settings, comp, slot);
+    const slotCost = computeEffectiveCost(u, slotSettings, wgIdx) * slot.count;
     totalCost += slotCost;
     armourCost[u.armourType] += slotCost;
 
-    const eff = getEffectiveUnitProfile(u, settings, wgIdx);
+    const eff = getEffectiveUnitProfile(u, slotSettings, wgIdx);
     if (eff.rangedDps >= eff.meleeDps && eff.range >= 30) {
       rangedCost += slotCost;
     } else {
       meleeCost += slotCost;
     }
 
-    totalEhp += computeEffectiveHp(u, settings, wgIdx) * slot.count;
+    totalEhp += computeEffectiveHp(u, slotSettings, wgIdx) * slot.count;
     totalRangedDps += eff.rangedDps * slot.count;
     totalMeleeDps += eff.meleeDps * slot.count;
   }
@@ -262,6 +319,7 @@ interface SimFormation {
   effRange: number;
   regenHpSec: number;
   techMods: ResolvedTechMods;
+  veterancyLevel: number;
 }
 
 function buildFormations(
@@ -277,14 +335,16 @@ function buildFormations(
     if (!u) continue;
     const wgIdx = slot.wargearIdx ?? -1;
     const validWgIdx = wgIdx >= 0 && wgIdx < u.wargear.length ? wgIdx : -1;
-    const eff = getEffectiveUnitProfile(u, settings, validWgIdx);
-    const unitCost = computeEffectiveCost(u, settings, validWgIdx);
-    const aoc = settings.useFactionPassives && u.aoc > 0 ? u.aoc * 0.65 * eff.techMods.aocMult * slot.count : 0;
+    const slotSettings = resolveSlotSimSettings(settings, comp, slot);
+    const eff = getEffectiveUnitProfile(u, slotSettings, validWgIdx);
+    const unitCost = computeEffectiveCost(u, slotSettings, validWgIdx);
+    const aoc = slotSettings.useFactionPassives && u.aoc > 0 ? u.aoc * 0.65 * eff.techMods.aocMult * slot.count : 0;
     const baseHp = eff.hp * slot.count + aoc;
     const hpPerModel = eff.hp / Math.max(1, eff.models);
     const isBackline = eff.rangedDps > eff.meleeDps * 1.15 && eff.range >= 35;
     const wgName = validWgIdx >= 0 ? u.wargear[validWgIdx].name : null;
-    const abilities = settings.useActiveAbilities ? getUnitActiveAbilities(u, validWgIdx) : [];
+    const abilities = slotSettings.useActiveAbilities ? getUnitActiveAbilities(u, validWgIdx) : [];
+    const effectiveVet = Math.max(slotSettings.veterancyLevel, eff.techMods.minVetLevel);
 
     out.push({
       unit: u,
@@ -313,10 +373,11 @@ function buildFormations(
       damageDealt: 0,
       eliminatedAt: null,
       hasShred: u.weapons.some((w) => (w.armourShred || 0) > 0),
-      canCover: settings.useCover && u.canCover,
+      canCover: slotSettings.useCover && u.canCover,
       effRange: eff.range,
       regenHpSec: eff.regenHpSec,
       techMods: eff.techMods,
+      veterancyLevel: effectiveVet,
     });
   }
   return out;
@@ -675,6 +736,8 @@ export function simulateArmyBattle(
     damageDealt: Math.round(f.damageDealt),
     abilityCasts: f.abilityCasts,
     eliminatedAt: f.eliminatedAt,
+    veterancyLevel: f.veterancyLevel,
+    appliedTechIds: f.techMods.appliedTechIds,
   });
 
   return {

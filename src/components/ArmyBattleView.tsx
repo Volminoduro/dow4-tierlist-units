@@ -1,10 +1,13 @@
 import { type Dispatch, type SetStateAction, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeftRight, Minus, Play, Plus, Search, Swords, Trash2 } from 'lucide-react';
+import { getVeterancySprite } from '../data/dow4Assets';
 import { ARMOUR_TYPES, FACTIONS, FACTION_ORDER, TIER_STYLE, getUnitName, labelArmour, matchesUnitSearch } from '../data/dow4Metadata';
+import { FACTION_TECHS, getApplicableUnitTechs, getFactionTechs } from '../data/dow4Techs';
 import {
   DEFAULT_ARMY_CONSTRAINTS,
   indexUnitsById,
   normalizeArmySlots,
+  resolveSlotSimSettings,
   simulateArmyBattle,
   validateArmy,
 } from '../sim/armySim';
@@ -23,11 +26,42 @@ import type {
   ArmySlot,
   Dow4Unit,
   FactionId,
+  FactionTech,
   Lang,
   SimSettings,
   UnitDuelSummary,
 } from '../types/dow4';
-import { GameSprite, UnitPortrait } from './RoleIcon';
+import { GameSprite, TechIcon, UnitPortrait } from './RoleIcon';
+
+const VET_LEVELS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
+
+const TECH_BY_ID: Record<string, FactionTech> = Object.fromEntries(FACTION_TECHS.map((t) => [t.id, t]));
+
+function getDefaultEnabledTechsForFaction(faction: FactionId, settings: SimSettings): string[] {
+  if (!settings.useFactionTechs) return [];
+  const disabled = new Set(settings.disabledTechIds || []);
+  return getFactionTechs(faction)
+    .filter((t) => !disabled.has(t.id))
+    .map((t) => t.id);
+}
+
+function getArmyVet(comp: ArmyComposition, settings: SimSettings): number {
+  return comp.veterancyLevel ?? settings.veterancyLevel;
+}
+
+function getArmyEnabledTechs(comp: ArmyComposition, settings: SimSettings): string[] {
+  if (comp.enabledTechIds !== undefined) return comp.enabledTechIds;
+  return getDefaultEnabledTechsForFaction(comp.faction, settings);
+}
+
+function getSlotVet(comp: ArmyComposition, slot: ArmySlot, settings: SimSettings): number {
+  return slot.veterancyLevel ?? getArmyVet(comp, settings);
+}
+
+function getSlotEnabledTechs(comp: ArmyComposition, slot: ArmySlot, settings: SimSettings): string[] {
+  if (slot.enabledTechIds !== undefined) return slot.enabledTechIds;
+  return getArmyEnabledTechs(comp, settings);
+}
 
 interface ArmyBattleViewProps {
   lang: Lang;
@@ -43,8 +77,9 @@ function buildDefaultComp(
   faction: FactionId,
   units: Dow4Unit[],
   bestVariantByUnit: Record<string, string>,
-  popCap: number
+  settings: SimSettings
 ): ArmyComposition {
+  const popCap = settings.popCap;
   const pool = units.filter((u) => u.faction === faction && !isCommander(u) && !isUniqueLimitedUnit(u));
   const cmd = units.find((u) => u.faction === faction && isCommander(u));
   const slots: ArmySlot[] = [];
@@ -68,7 +103,13 @@ function buildDefaultComp(
     idx += 1;
   }
 
-  return { id: `default_${faction}`, faction, slots: normalizeArmySlots(slots) };
+  return {
+    id: `default_${faction}`,
+    faction,
+    slots: normalizeArmySlots(slots),
+    veterancyLevel: settings.veterancyLevel,
+    enabledTechIds: getDefaultEnabledTechsForFaction(faction, settings),
+  };
 }
 
 export function ArmyBattleView({
@@ -82,11 +123,17 @@ export function ArmyBattleView({
 }: ArmyBattleViewProps) {
   const unitById = useMemo(() => indexUnitsById(units), [units]);
 
-  const [compA, setCompA] = useState<ArmyComposition>(
-    () => initialCompA || buildDefaultComp('space-marines', units, bestVariantByUnit, settings.popCap)
+  const hydrateComp = (comp: ArmyComposition): ArmyComposition => ({
+    ...comp,
+    veterancyLevel: comp.veterancyLevel ?? settings.veterancyLevel,
+    enabledTechIds: comp.enabledTechIds ?? getDefaultEnabledTechsForFaction(comp.faction, settings),
+  });
+
+  const [compA, setCompA] = useState<ArmyComposition>(() =>
+    initialCompA ? hydrateComp(initialCompA) : buildDefaultComp('space-marines', units, bestVariantByUnit, settings)
   );
-  const [compB, setCompB] = useState<ArmyComposition>(
-    () => initialCompB || buildDefaultComp('orks', units, bestVariantByUnit, settings.popCap)
+  const [compB, setCompB] = useState<ArmyComposition>(() =>
+    initialCompB ? hydrateComp(initialCompB) : buildDefaultComp('orks', units, bestVariantByUnit, settings)
   );
   const [startDist, setStartDist] = useState<number>(settings.startDistance);
   const [autoSim, setAutoSim] = useState<boolean>(true);
@@ -98,6 +145,8 @@ export function ArmyBattleView({
   const [armourA, setArmourA] = useState<ArmourType | 'all'>('all');
   const [queryB, setQueryB] = useState<string>('');
   const [armourB, setArmourB] = useState<ArmourType | 'all'>('all');
+  // Sélecteur inline d'XP ouvert sur un emplacement précis (ex: "A:2" ou "B:0")
+  const [openVetPickerKey, setOpenVetPickerKey] = useState<string | null>(null);
 
   const resultRef = useRef<HTMLDivElement | null>(null);
 
@@ -204,6 +253,24 @@ export function ArmyBattleView({
     });
   };
 
+  const adjustSlotAt = (
+    setter: Dispatch<SetStateAction<ArmyComposition>>,
+    slotIndex: number,
+    delta: number
+  ) => {
+    setter((prev) => {
+      const target = prev.slots[slotIndex];
+      if (!target) return prev;
+      const u = unitById[target.unitId];
+      if (!u) return prev;
+      if (delta > 0 && (isCommander(u) || isUniqueLimitedUnit(u))) return prev;
+      const copy = prev.slots.map((s) => ({ ...s }));
+      copy[slotIndex].count += delta;
+      if (copy[slotIndex].count <= 0) copy.splice(slotIndex, 1);
+      return { ...prev, slots: normalizeArmySlots(copy) };
+    });
+  };
+
   const changeSlotWargear = (
     setter: Dispatch<SetStateAction<ArmyComposition>>,
     slotIndex: number,
@@ -215,14 +282,127 @@ export function ArmyBattleView({
     });
   };
 
+  const setArmyVet = (setter: Dispatch<SetStateAction<ArmyComposition>>, level: number) => {
+    setOpenVetPickerKey(null);
+    setter((prev) => ({
+      ...prev,
+      veterancyLevel: level,
+      slots: normalizeArmySlots(
+        prev.slots.map((s) => {
+          const next = { ...s };
+          delete next.veterancyLevel;
+          return next;
+        })
+      ),
+    }));
+  };
+
+  const toggleArmyTech = (setter: Dispatch<SetStateAction<ArmyComposition>>, techId: string) => {
+    setter((prev) => {
+      const current = new Set(getArmyEnabledTechs(prev, settings));
+      const willEnable = !current.has(techId);
+      if (willEnable) current.add(techId);
+      else current.delete(techId);
+      const nextArmyTechs = [...current].sort();
+
+      // Propage le basculement aux emplacements ayant une surcharge personnalisée pour garder un retour immédiat
+      const nextSlots = prev.slots.map((s) => {
+        if (s.enabledTechIds === undefined) return s;
+        const slotSet = new Set(s.enabledTechIds);
+        if (willEnable) slotSet.add(techId);
+        else slotSet.delete(techId);
+        const sorted = [...slotSet].sort();
+        const sameAsArmy =
+          sorted.length === nextArmyTechs.length && sorted.every((id, i) => id === nextArmyTechs[i]);
+        if (sameAsArmy) {
+          const cleaned = { ...s };
+          delete cleaned.enabledTechIds;
+          return cleaned;
+        }
+        return { ...s, enabledTechIds: sorted };
+      });
+
+      return {
+        ...prev,
+        enabledTechIds: nextArmyTechs,
+        slots: normalizeArmySlots(nextSlots),
+      };
+    });
+  };
+
+  const setAllArmyTechs = (setter: Dispatch<SetStateAction<ArmyComposition>>, enableAll: boolean) => {
+    setter((prev) => ({
+      ...prev,
+      enabledTechIds: enableAll ? getFactionTechs(prev.faction).map((t) => t.id).sort() : [],
+      slots: normalizeArmySlots(
+        prev.slots.map((s) => {
+          const cleaned = { ...s };
+          delete cleaned.enabledTechIds;
+          return cleaned;
+        })
+      ),
+    }));
+  };
+
+  const setSlotVet = (
+    setter: Dispatch<SetStateAction<ArmyComposition>>,
+    slotIndex: number,
+    level: number
+  ) => {
+    setOpenVetPickerKey(null);
+    setter((prev) => {
+      const armyVet = getArmyVet(prev, settings);
+      const copy = prev.slots.map((s, i) => {
+        if (i !== slotIndex) return { ...s };
+        const next = { ...s };
+        if (level === armyVet) delete next.veterancyLevel;
+        else next.veterancyLevel = level;
+        return next;
+      });
+      return { ...prev, slots: normalizeArmySlots(copy) };
+    });
+  };
+
+  const toggleSlotTech = (
+    setter: Dispatch<SetStateAction<ArmyComposition>>,
+    slotIndex: number,
+    techId: string
+  ) => {
+    setter((prev) => {
+      const armyTechs = [...getArmyEnabledTechs(prev, settings)].sort();
+      const copy = prev.slots.map((s, i) => {
+        if (i !== slotIndex) return { ...s };
+        const current = new Set(getSlotEnabledTechs(prev, s, settings));
+        if (current.has(techId)) current.delete(techId);
+        else current.add(techId);
+        const sorted = [...current].sort();
+        const sameAsArmy =
+          sorted.length === armyTechs.length && sorted.every((id, idx) => id === armyTechs[idx]);
+        const next = { ...s };
+        if (sameAsArmy) delete next.enabledTechIds;
+        else next.enabledTechIds = sorted;
+        return next;
+      });
+      return { ...prev, slots: normalizeArmySlots(copy) };
+    });
+  };
+
   const changeFaction = (
     setter: Dispatch<SetStateAction<ArmyComposition>>,
     faction: FactionId
   ) => {
-    setter({ id: `custom_${faction}`, faction, slots: [] });
+    setOpenVetPickerKey(null);
+    setter((prev) => ({
+      id: `custom_${faction}`,
+      faction,
+      slots: [],
+      veterancyLevel: prev.veterancyLevel ?? settings.veterancyLevel,
+      enabledTechIds: getDefaultEnabledTechsForFaction(faction, settings),
+    }));
   };
 
   const swapSides = () => {
+    setOpenVetPickerKey(null);
     setCompA(compB);
     setCompB(compA);
   };
@@ -257,6 +437,7 @@ export function ArmyBattleView({
   const isScrubbing = scrubIdx !== null && chart !== null && scrubIdx < chart.tr.length - 1;
 
   const renderArmyBuilder = (
+    sideId: 'A' | 'B',
     label: string,
     accentClass: string,
     borderAccent: string,
@@ -279,6 +460,10 @@ export function ArmyBattleView({
     for (const s of comp.slots) {
       countByUnit.set(s.unitId, (countByUnit.get(s.unitId) || 0) + s.count);
     }
+
+    const armyVet = getArmyVet(comp, settings);
+    const factionTechs = getFactionTechs(comp.faction);
+    const armyTechSet = new Set(getArmyEnabledTechs(comp, settings));
 
     return (
       <div className="dow-panel rounded-md p-4 space-y-3">
@@ -336,6 +521,100 @@ export function ArmyBattleView({
           </span>
         </div>
 
+        {/* Configuration combinatoire XP & Technologies par icônes (niveau armée) */}
+        <div className="rounded-sm border border-[#242A36] bg-[#0B0E14]/90 p-2.5 space-y-2">
+          {/* Rang d'XP global du camp */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-stone-400 w-10 shrink-0">
+              XP
+            </span>
+            <div className="flex flex-wrap items-center gap-1">
+              {VET_LEVELS.map((lvl) => {
+                const active = armyVet === lvl;
+                const sprite = getVeterancySprite(lvl);
+                return (
+                  <button
+                    key={lvl}
+                    type="button"
+                    onClick={() => setArmyVet(setter, lvl)}
+                    title={
+                      lvl === 0
+                        ? lang === 'fr'
+                          ? 'XP 0 (Base — appliquer à toute l’armée)'
+                          : 'XP 0 (Base — apply to whole army)'
+                        : lang === 'fr'
+                          ? `Vétérance ${lvl} (appliquer à toute l’armée)`
+                          : `Veterancy ${lvl} (apply to whole army)`
+                    }
+                    className={`inline-flex items-center justify-center w-6 h-6 rounded-xs border transition-all cursor-pointer ${
+                      active
+                        ? 'border-[#DFB763] bg-[#292112] text-[#F0CA73] ring-1 ring-[#DFB763]/40'
+                        : 'border-[#272D38] bg-[#12161F] text-stone-400 opacity-65 hover:opacity-100 hover:border-[#6B562E]'
+                    }`}
+                  >
+                    {sprite ? (
+                      <GameSprite spriteId={sprite} className="w-4 h-4" />
+                    ) : (
+                      <span className="font-mono-num text-[10px] font-bold">0</span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Technologies combinatoires de la faction par icônes */}
+          <div className="space-y-1.5 border-t border-[#1E2330] pt-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-stone-400">
+                {lang === 'fr' ? 'Techs' : 'Techs'}{' '}
+                <span className="font-mono-num text-[#E6D096]">
+                  ({armyTechSet.size}/{factionTechs.length})
+                </span>
+              </span>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => setAllArmyTechs(setter, false)}
+                  className="rounded-xs border border-[#2B313E] bg-[#141822] px-1.5 py-0.5 text-[10px] text-stone-300 hover:border-[#6B562E] hover:text-[#F0CA73] cursor-pointer"
+                >
+                  {lang === 'fr' ? 'Aucune' : 'None'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAllArmyTechs(setter, true)}
+                  className="rounded-xs border border-[#2B313E] bg-[#141822] px-1.5 py-0.5 text-[10px] text-stone-300 hover:border-[#6B562E] hover:text-[#F0CA73] cursor-pointer"
+                >
+                  {lang === 'fr' ? 'Toutes' : 'All'}
+                </button>
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-1">
+              {factionTechs.map((tech) => {
+                const active = armyTechSet.has(tech.id);
+                const tName = lang === 'fr' ? tech.nameFr : tech.nameEn;
+                const tDesc = lang === 'fr' ? tech.descFr : tech.descEn;
+                return (
+                  <button
+                    key={tech.id}
+                    type="button"
+                    onClick={() => toggleArmyTech(setter, tech.id)}
+                    title={`${tName} (${tech.building}) — ${tDesc}`}
+                    aria-pressed={active}
+                    className={`relative rounded-xs border p-0.5 transition-all cursor-pointer ${
+                      active
+                        ? 'border-[#DFB763] bg-[#251E10] ring-1 ring-[#DFB763]/40'
+                        : 'border-[#252B36] bg-[#10131A] opacity-35 grayscale hover:opacity-80 hover:grayscale-0'
+                    }`}
+                  >
+                    <TechIcon tech={tech} lang={lang} className="w-6 h-6 rounded-[1px]" />
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+
         {/* Emplacements actifs */}
         <div className="space-y-1.5 min-h-[58px]">
           {comp.slots.length === 0 ? (
@@ -350,57 +629,150 @@ export function ArmyBattleView({
               if (!u) return null;
               const wgIdx = slot.wargearIdx ?? -1;
               const simWgIndices = getSimulatableWargearIndices(u);
-              const unitCost = computeEffectiveCost(u, settings, wgIdx);
+              const slotSettings = resolveSlotSimSettings(settings, comp, slot);
+              const unitCost = computeEffectiveCost(u, slotSettings, wgIdx);
+              const slotVet = getSlotVet(comp, slot, settings);
+              const slotVetSprite = getVeterancySprite(slotVet);
+              const slotHasCustomVet = slot.veterancyLevel !== undefined;
+              const applicableTechs = getApplicableUnitTechs(u);
+              const slotTechSet = new Set(getSlotEnabledTechs(comp, slot, settings));
+              const pickerKey = `${sideId}:${idx}`;
+              const vetPickerOpen = openVetPickerKey === pickerKey;
 
               return (
                 <div
-                  key={`${slot.unitId}:${wgIdx}`}
-                  className={`flex flex-wrap items-center justify-between gap-2 rounded-sm border ${borderAccent} bg-[#141822] px-2.5 py-1.5 text-xs`}
+                  key={`${slot.unitId}:${wgIdx}:${idx}`}
+                  className={`rounded-sm border ${borderAccent} bg-[#141822] px-2.5 py-1.5 text-xs space-y-1.5`}
                 >
-                  <div className="flex items-center gap-2 min-w-0 flex-1">
-                    <UnitPortrait unit={u} className="w-6 h-10 rounded-xs border border-[#2F3643]" />
-                    <div className="min-w-0 flex-1">
-                      <div className="font-medium text-stone-100 truncate">
-                        {getUnitName(u, lang)}{' '}
-                        <span className="font-mono-num text-[10px] text-stone-400">
-                          ({u.pop === 0 ? 'Cmd' : `${u.pop * slot.count} pop`} · {unitCost * slot.count})
-                        </span>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0 flex-1">
+                      <UnitPortrait unit={u} className="w-6 h-10 rounded-xs border border-[#2F3643]" />
+                      <div className="min-w-0 flex-1">
+                        <div className="font-medium text-stone-100 truncate">
+                          {getUnitName(u, lang)}{' '}
+                          <span className="font-mono-num text-[10px] text-stone-400">
+                            ({u.pop === 0 ? 'Cmd' : `${u.pop * slot.count} pop`} · {unitCost * slot.count})
+                          </span>
+                        </div>
+
+                        <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                          {simWgIndices.length > 0 && (
+                            <select
+                              value={wgIdx}
+                              onChange={(e) => changeSlotWargear(setter, idx, Number(e.target.value))}
+                              className="max-w-full rounded-xs border border-[#2C3240] bg-[#090B0F] px-1.5 py-0.5 text-[10px] text-[#F0CA73]"
+                            >
+                              <option value={-1}>{lang === 'fr' ? 'Équipement de base' : 'Default loadout'}</option>
+                              {simWgIndices.map((wi) => (
+                                <option key={u.wargear[wi].name} value={wi}>
+                                  {u.wargear[wi].name}
+                                </option>
+                              ))}
+                            </select>
+                          )}
+
+                          {/* Sélecteur XP spécifique à cette unité */}
+                          <button
+                            type="button"
+                            onClick={() => setOpenVetPickerKey(vetPickerOpen ? null : pickerKey)}
+                            title={
+                              lang === 'fr'
+                                ? `Vétérance de cette unité : XP ${slotVet} (cliquer pour personnaliser)`
+                                : `Unit Veterancy: XP ${slotVet} (click to customize)`
+                            }
+                            className={`inline-flex items-center gap-1 rounded-xs border px-1.5 py-0.5 font-mono-num text-[10px] transition-colors cursor-pointer ${
+                              vetPickerOpen || slotHasCustomVet
+                                ? 'border-[#DFB763] bg-[#282011] text-[#F0CA73]'
+                                : 'border-[#2C3240] bg-[#0B0E14] text-stone-300 hover:border-[#6B562E]'
+                            }`}
+                          >
+                            {slotVetSprite ? (
+                              <GameSprite spriteId={slotVetSprite} className="w-3.5 h-3.5" />
+                            ) : null}
+                            <span>XP {slotVet}</span>
+                          </button>
+
+                          {/* Icônes combinatoires des technologies applicables à cette unité */}
+                          {applicableTechs.length > 0 && (
+                            <div className="inline-flex flex-wrap items-center gap-0.5">
+                              {applicableTechs.map((tech) => {
+                                const active = slotTechSet.has(tech.id);
+                                const tName = lang === 'fr' ? tech.nameFr : tech.nameEn;
+                                const tDesc = lang === 'fr' ? tech.descFr : tech.descEn;
+                                return (
+                                  <button
+                                    key={tech.id}
+                                    type="button"
+                                    onClick={() => toggleSlotTech(setter, idx, tech.id)}
+                                    title={`${tName} — ${tDesc}`}
+                                    aria-pressed={active}
+                                    className={`rounded-[2px] border p-0.5 transition-all cursor-pointer ${
+                                      active
+                                        ? 'border-[#DFB763] bg-[#251E10]'
+                                        : 'border-[#252B36] bg-[#0B0E14] opacity-30 grayscale hover:opacity-80 hover:grayscale-0'
+                                    }`}
+                                  >
+                                    <TechIcon tech={tech} lang={lang} className="w-4 h-4 rounded-[1px]" />
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
                       </div>
-                      {simWgIndices.length > 0 && (
-                        <select
-                          value={wgIdx}
-                          onChange={(e) => changeSlotWargear(setter, idx, Number(e.target.value))}
-                          className="mt-0.5 max-w-full rounded-xs border border-[#2C3240] bg-[#090B0F] px-1.5 py-0.5 text-[10px] text-[#F0CA73]"
-                        >
-                          <option value={-1}>{lang === 'fr' ? 'Équipement de base' : 'Default loadout'}</option>
-                          {simWgIndices.map((wi) => (
-                            <option key={u.wargear[wi].name} value={wi}>
-                              {u.wargear[wi].name}
-                            </option>
-                          ))}
-                        </select>
-                      )}
+                    </div>
+
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => adjustSlotAt(setter, idx, -1)}
+                        className="rounded-xs border border-[#2E3440] bg-[#0B0E14] p-1 text-stone-300 hover:text-white cursor-pointer"
+                      >
+                        <Minus className="w-3 h-3" />
+                      </button>
+                      <span className="w-6 text-center font-mono-num font-bold text-[#F0CA73]">×{slot.count}</span>
+                      <button
+                        type="button"
+                        onClick={() => adjustSlotAt(setter, idx, 1)}
+                        disabled={isCommander(u) || isUniqueLimitedUnit(u)}
+                        className="rounded-xs border border-[#2E3440] bg-[#0B0E14] p-1 text-stone-300 hover:text-white disabled:opacity-40 cursor-pointer"
+                      >
+                        <Plus className="w-3 h-3" />
+                      </button>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-1 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => adjustSlot(setter, u.id, -1, wgIdx)}
-                      className="rounded-xs border border-[#2E3440] bg-[#0B0E14] p-1 text-stone-300 hover:text-white cursor-pointer"
-                    >
-                      <Minus className="w-3 h-3" />
-                    </button>
-                    <span className="w-6 text-center font-mono-num font-bold text-[#F0CA73]">×{slot.count}</span>
-                    <button
-                      type="button"
-                      onClick={() => adjustSlot(setter, u.id, 1, wgIdx)}
-                      disabled={isUniqueLimitedUnit(u)}
-                      className="rounded-xs border border-[#2E3440] bg-[#0B0E14] p-1 text-stone-300 hover:text-white disabled:opacity-40 cursor-pointer"
-                    >
-                      <Plus className="w-3 h-3" />
-                    </button>
-                  </div>
+                  {/* Barre d'icônes XP 0..10 dépliée pour cette unité */}
+                  {vetPickerOpen && (
+                    <div className="flex flex-wrap items-center gap-1 border-t border-[#232833] pt-1.5">
+                      <span className="text-[10px] text-stone-400 mr-1">
+                        {lang === 'fr' ? 'XP unité :' : 'Unit XP:'}
+                      </span>
+                      {VET_LEVELS.map((lvl) => {
+                        const active = slotVet === lvl;
+                        const sprite = getVeterancySprite(lvl);
+                        return (
+                          <button
+                            key={lvl}
+                            type="button"
+                            onClick={() => setSlotVet(setter, idx, lvl)}
+                            title={lvl === 0 ? 'XP 0 (Base)' : `XP ${lvl}`}
+                            className={`inline-flex items-center justify-center w-6 h-6 rounded-xs border transition-all cursor-pointer ${
+                              active
+                                ? 'border-[#DFB763] bg-[#292112] text-[#F0CA73]'
+                                : 'border-[#272D38] bg-[#0B0E14] text-stone-400 opacity-65 hover:opacity-100 hover:border-[#6B562E]'
+                            }`}
+                          >
+                            {sprite ? (
+                              <GameSprite spriteId={sprite} className="w-4 h-4" />
+                            ) : (
+                              <span className="font-mono-num text-[10px] font-bold">0</span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               );
             })
@@ -588,6 +960,7 @@ export function ArmyBattleView({
       {/* Constructeurs des 2 armées */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
         {renderArmyBuilder(
+          'A',
           lang === 'fr' ? 'Armée A' : 'Army A',
           'text-sky-400',
           'border-sky-500/35',
@@ -601,6 +974,7 @@ export function ArmyBattleView({
         )}
 
         {renderArmyBuilder(
+          'B',
           lang === 'fr' ? 'Armée B' : 'Army B',
           'text-red-400',
           'border-red-500/35',
@@ -778,19 +1152,45 @@ export function ArmyBattleView({
                     const u = unitById[rep.unitId];
                     if (!u) return null;
                     const wg = rep.wargearIdx >= 0 ? u.wargear[rep.wargearIdx] : null;
+                    const repVetSprite = rep.veterancyLevel ? getVeterancySprite(rep.veterancyLevel) : null;
+                    const repTechs = (rep.appliedTechIds || [])
+                      .map((id) => TECH_BY_ID[id])
+                      .filter((t): t is FactionTech => Boolean(t));
                     const shownPct =
                       isScrubbing && side.livePct && side.livePct[idx] !== undefined
                         ? side.livePct[idx]
                         : rep.survivingHpPct;
                     return (
-                      <div key={makeVariantId(rep.unitId, rep.wargearIdx)} className="py-2 space-y-1">
+                      <div key={`${makeVariantId(rep.unitId, rep.wargearIdx)}:${idx}`} className="py-2 space-y-1">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="flex items-center gap-2 min-w-0">
+                          <span className="flex items-center gap-1.5 min-w-0 flex-wrap">
                             <UnitPortrait unit={u} className="w-5 h-8 rounded-xs border border-[#2F3643]" />
                             <span className="font-medium text-stone-100 truncate">
                               ×{rep.initialCount} {getUnitName(u, lang)}
                               {wg ? <span className="text-[#F0CA73] ml-1 text-[10px]">({wg.name})</span> : null}
                             </span>
+                            {repVetSprite && (
+                              <span
+                                title={`XP ${rep.veterancyLevel}`}
+                                className="inline-flex items-center gap-0.5 rounded-xs border border-[#4D3F27] bg-[#1D180E] px-1 py-0.5 font-mono-num text-[9px] text-[#F0CA73]"
+                              >
+                                <GameSprite spriteId={repVetSprite} className="w-3 h-3" />
+                                {rep.veterancyLevel}
+                              </span>
+                            )}
+                            {repTechs.length > 0 && (
+                              <span className="inline-flex items-center gap-0.5">
+                                {repTechs.map((tech) => (
+                                  <span
+                                    key={tech.id}
+                                    title={lang === 'fr' ? tech.nameFr : tech.nameEn}
+                                    className="inline-flex rounded-[2px] border border-[#4D3F27] bg-[#18140C] p-0.5"
+                                  >
+                                    <TechIcon tech={tech} lang={lang} className="w-3.5 h-3.5 rounded-[1px]" />
+                                  </span>
+                                ))}
+                              </span>
+                            )}
                           </span>
                           <span className="font-mono-num text-[11px] shrink-0 text-stone-300">
                             {shownPct > 0

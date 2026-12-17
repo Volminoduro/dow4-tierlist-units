@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Database, RefreshCw, RotateCcw, Search, Swords, Trophy } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Database, RefreshCw, RotateCcw, Search, Square, Swords, Trophy } from 'lucide-react';
 import { ARMOUR_TYPES, FACTIONS, FACTION_ORDER, getUnitName, labelArmour, matchesUnitSearch } from '../data/dow4Metadata';
+import { getFactionTechs } from '../data/dow4Techs';
 import { getWargearInfo } from '../data/dow4WargearMeta';
 import { DEFAULT_ARMY_FRAME } from '../sim/armySim';
 import {
@@ -30,6 +31,23 @@ import type {
   UnitDuelSummary,
 } from '../types/dow4';
 import { GameSprite, UnitPortrait } from './RoleIcon';
+
+type DeepenMode = 'once' | '30s' | '120s' | '300s' | 'infinite';
+
+const DEEPEN_DURATION_MS: Record<DeepenMode, number | null> = {
+  once: null,
+  '30s': 30_000,
+  '120s': 120_000,
+  '300s': 300_000,
+  infinite: null,
+};
+
+function formatClock(ms: number): string {
+  const totalSec = Math.max(0, Math.floor(ms / 1000));
+  const m = Math.floor(totalSec / 60);
+  const s = totalSec % 60;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
 
 interface CompositionsViewProps {
   lang: Lang;
@@ -104,6 +122,39 @@ export function CompositionsView({
   const [snapshotSource, setSnapshotSource] = useState<'shared' | 'local' | 'computed'>('shared');
   const [sharedGeneratedAt, setSharedGeneratedAt] = useState<string | null>(null);
 
+  // Approfondissement local : ponctuel (+3 gén.), minuté (30s / 2m / 5m) ou boucle infinie
+  const [deepenMode, setDeepenMode] = useState<DeepenMode>('once');
+  const [deepenRunning, setDeepenRunning] = useState<boolean>(false);
+  const [loopAddedGens, setLoopAddedGens] = useState<number>(0);
+  const [loopElapsedMs, setLoopElapsedMs] = useState<number>(0);
+
+  const loopActiveRef = useRef<boolean>(false);
+  const loopRunIdRef = useRef<number>(0);
+  const loopTimerRef = useRef<number | null>(null);
+  const loopClockRef = useRef<number | null>(null);
+  const loopStartedAtRef = useRef<number>(0);
+  const latestSnapRef = useRef<CompMetaSnapshot | null>(null);
+
+  useEffect(() => {
+    latestSnapRef.current = snapshot;
+  }, [snapshot]);
+
+  const stopDeepenLoop = useCallback(() => {
+    loopActiveRef.current = false;
+    loopRunIdRef.current += 1;
+    if (loopTimerRef.current !== null) {
+      window.clearTimeout(loopTimerRef.current);
+      loopTimerRef.current = null;
+    }
+    if (loopClockRef.current !== null) {
+      window.clearInterval(loopClockRef.current);
+      loopClockRef.current = null;
+    }
+    setDeepenRunning(false);
+  }, []);
+
+  useEffect(() => () => stopDeepenLoop(), [stopDeepenLoop]);
+
   useEffect(() => {
     if (sharedPoolReady) return;
     let cancelled = false;
@@ -146,6 +197,11 @@ export function CompositionsView({
   );
 
   const sharedEntry = useMemo(() => getSharedSnapshot(sharedPool, poolKey), [sharedPool, poolKey]);
+
+  // Interrompt toute boucle en cours si le scénario (poolKey) change
+  useEffect(() => {
+    stopDeepenLoop();
+  }, [poolKey, stopDeepenLoop]);
 
   // Charge le snapshot : 1) sauvegarde locale approfondie, 2) pool partagé pré-calculé, 3) calcul local 2 gén.
   useEffect(() => {
@@ -196,26 +252,101 @@ export function CompositionsView({
   ]);
 
   const handleDeepenSearch = () => {
-    if (!snapshot) return;
-    const next = runFactionCompOptimization(
-      units,
-      summaries,
-      bestVariantByUnit,
-      settings,
-      {
-        constraints,
-        includeCommander,
-        useBestWargear,
-        generations: 3,
-      },
-      snapshot
-    );
-    saveLocalCompSnapshot(poolKey, next);
-    setSnapshot(next);
-    setSnapshotSource('local');
+    if (!latestSnapRef.current) return;
+
+    if (deepenMode === 'once') {
+      const next = runFactionCompOptimization(
+        units,
+        summaries,
+        bestVariantByUnit,
+        settings,
+        {
+          constraints,
+          includeCommander,
+          useBestWargear,
+          generations: 3,
+        },
+        latestSnapRef.current
+      );
+      saveLocalCompSnapshot(poolKey, next);
+      latestSnapRef.current = next;
+      setSnapshot(next);
+      setSnapshotSource('local');
+      return;
+    }
+
+    // Mode boucle continue (infinie ou minutée) non-bloquant, 1 génération par tick
+    stopDeepenLoop();
+    const runId = ++loopRunIdRef.current;
+    const durationMs = DEEPEN_DURATION_MS[deepenMode];
+    loopActiveRef.current = true;
+    loopStartedAtRef.current = Date.now();
+    setDeepenRunning(true);
+    setLoopAddedGens(0);
+    setLoopElapsedMs(0);
+
+    const activeKey = poolKey;
+    const activeConstraints = constraints;
+    const activeSettings = settings;
+    const activeIncludeCmd = includeCommander;
+    const activeBestWg = useBestWargear;
+
+    loopClockRef.current = window.setInterval(() => {
+      if (!loopActiveRef.current || loopRunIdRef.current !== runId) return;
+      const elapsed = Date.now() - loopStartedAtRef.current;
+      setLoopElapsedMs(elapsed);
+      if (durationMs !== null && elapsed >= durationMs) {
+        stopDeepenLoop();
+      }
+    }, 500);
+
+    const step = () => {
+      if (!loopActiveRef.current || loopRunIdRef.current !== runId) return;
+      const baseSnap = latestSnapRef.current;
+      if (!baseSnap) {
+        stopDeepenLoop();
+        return;
+      }
+
+      const next = runFactionCompOptimization(
+        units,
+        summaries,
+        bestVariantByUnit,
+        activeSettings,
+        {
+          constraints: activeConstraints,
+          includeCommander: activeIncludeCmd,
+          useBestWargear: activeBestWg,
+          generations: 1,
+        },
+        baseSnap
+      );
+
+      // Vérifie que la boucle n'a pas été arrêtée pendant le calcul
+      if (!loopActiveRef.current || loopRunIdRef.current !== runId) return;
+
+      saveLocalCompSnapshot(activeKey, next);
+      latestSnapRef.current = next;
+      setSnapshot(next);
+      setSnapshotSource('local');
+      setLoopAddedGens((g) => g + 1);
+
+      const elapsed = Date.now() - loopStartedAtRef.current;
+      setLoopElapsedMs(elapsed);
+
+      if (durationMs !== null && elapsed >= durationMs) {
+        stopDeepenLoop();
+        return;
+      }
+
+      loopTimerRef.current = window.setTimeout(step, 20);
+    };
+
+    loopTimerRef.current = window.setTimeout(step, 20);
   };
 
   const handleResetLocalPool = () => {
+    stopDeepenLoop();
     clearLocalCompSnapshot(poolKey);
     if (sharedEntry) {
       setSnapshot(sharedEntry.snapshot);
@@ -305,6 +436,14 @@ export function CompositionsView({
     snapshot.factions.map((f) => [f.faction, f.topComps[0]])
   ) as Record<FactionId, RankedArmyComp | undefined>;
 
+  const activeTechIdsForFaction = (faction: FactionId): string[] => {
+    if (!settings.useFactionTechs) return [];
+    const disabled = new Set(settings.disabledTechIds || []);
+    return getFactionTechs(faction)
+      .filter((t) => !disabled.has(t.id))
+      .map((t) => t.id);
+  };
+
   const openCompInBattle = (comp: RankedArmyComp, opponentFaction?: FactionId) => {
     const oppFac =
       opponentFaction ||
@@ -316,6 +455,8 @@ export function CompositionsView({
       name: `${FACTIONS[comp.faction][lang === 'fr' ? 'nameFr' : 'nameEn']} #${comp.elo}`,
       faction: comp.faction,
       slots: comp.slots,
+      veterancyLevel: settings.veterancyLevel,
+      enabledTechIds: activeTechIdsForFaction(comp.faction),
     };
     const compB: ArmyComposition = oppChamp
       ? {
@@ -323,10 +464,21 @@ export function CompositionsView({
           name: `${FACTIONS[oppChamp.faction][lang === 'fr' ? 'nameFr' : 'nameEn']} #${oppChamp.elo}`,
           faction: oppChamp.faction,
           slots: oppChamp.slots,
+          veterancyLevel: settings.veterancyLevel,
+          enabledTechIds: activeTechIdsForFaction(oppChamp.faction),
         }
-      : { id: `${oppFac}_empty`, faction: oppFac, slots: [] };
+      : {
+          id: `${oppFac}_empty`,
+          faction: oppFac,
+          slots: [],
+          veterancyLevel: settings.veterancyLevel,
+          enabledTechIds: activeTechIdsForFaction(oppFac),
+        };
     onLaunchArmyBattle(compA, compB);
   };
+
+  const durationMs = DEEPEN_DURATION_MS[deepenMode];
+  const remainingMs = durationMs !== null ? Math.max(0, durationMs - loopElapsedMs) : null;
 
   return (
     <div className="space-y-5">
@@ -390,7 +542,7 @@ export function CompositionsView({
               {lang === 'fr' ? 'batailles' : 'battles'}
             </span>
 
-            {snapshotSource === 'local' && (
+            {snapshotSource === 'local' && !deepenRunning && (
               <button
                 type="button"
                 onClick={handleResetLocalPool}
@@ -409,14 +561,61 @@ export function CompositionsView({
               </button>
             )}
 
-            <button
-              type="button"
-              onClick={handleDeepenSearch}
-              className="dow-chamfer-sm inline-flex items-center gap-1.5 bg-gradient-to-b from-[#DFB763] to-[#A67E32] px-3 py-1.5 text-xs font-semibold text-[#090B0E] hover:brightness-110 transition-all cursor-pointer"
-            >
-              <RefreshCw className="w-3.5 h-3.5" />
-              <span>{lang === 'fr' ? 'Approfondir (+3 gén.)' : 'Deepen (+3 gen.)'}</span>
-            </button>
+            <div className="inline-flex items-center gap-1.5">
+              <select
+                value={deepenMode}
+                disabled={deepenRunning}
+                onChange={(e) => setDeepenMode(e.target.value as DeepenMode)}
+                aria-label={lang === 'fr' ? 'Mode d’approfondissement' : 'Deepen mode'}
+                className="rounded-xs border border-[#3B3935] bg-[#0B0D12] px-2 py-1.5 text-[11px] font-mono-num text-[#E6D096] disabled:opacity-50"
+              >
+                <option value="once">{lang === 'fr' ? '+3 gén.' : '+3 gen.'}</option>
+                <option value="30s">{lang === 'fr' ? 'Boucle · 30 s' : 'Loop · 30s'}</option>
+                <option value="120s">{lang === 'fr' ? 'Boucle · 2 min' : 'Loop · 2m'}</option>
+                <option value="300s">{lang === 'fr' ? 'Boucle · 5 min' : 'Loop · 5m'}</option>
+                <option value="infinite">{lang === 'fr' ? 'Boucle · ∞' : 'Loop · ∞'}</option>
+              </select>
+
+              {deepenRunning ? (
+                <>
+                  <span className="inline-flex items-center gap-1.5 rounded-xs border border-[#C5AC6B]/50 bg-[#221D11] px-2 py-1.5 font-mono-num text-[11px] text-[#F0CA73]">
+                    <RefreshCw className="w-3 h-3 animate-spin" />
+                    <span>+{loopAddedGens}</span>
+                    <span className="text-stone-400">·</span>
+                    <span>
+                      {remainingMs !== null
+                        ? `${lang === 'fr' ? 'reste' : 'left'} ${formatClock(remainingMs)}`
+                        : formatClock(loopElapsedMs)}
+                    </span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={stopDeepenLoop}
+                    className="dow-chamfer-sm inline-flex items-center gap-1.5 bg-gradient-to-b from-[#D44A4A] to-[#982525] px-3 py-1.5 text-xs font-semibold text-white hover:brightness-110 transition-all cursor-pointer"
+                  >
+                    <Square className="w-3 h-3 fill-current" />
+                    <span>{lang === 'fr' ? 'Arrêter' : 'Stop'}</span>
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleDeepenSearch}
+                  className="dow-chamfer-sm inline-flex items-center gap-1.5 bg-gradient-to-b from-[#DFB763] to-[#A67E32] px-3 py-1.5 text-xs font-semibold text-[#090B0E] hover:brightness-110 transition-all cursor-pointer"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>
+                    {deepenMode === 'once'
+                      ? lang === 'fr'
+                        ? 'Approfondir'
+                        : 'Deepen'
+                      : lang === 'fr'
+                        ? 'Lancer la boucle'
+                        : 'Start Loop'}
+                  </span>
+                </button>
+              )}
+            </div>
           </div>
         </div>
 
@@ -511,6 +710,40 @@ export function CompositionsView({
               >
                 {lang === 'fr' ? 'Techs max' : 'Max Techs'}
               </button>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <span className="text-stone-400">XP :</span>
+            <div className="dow-subpanel flex items-center gap-1 p-1 rounded-sm">
+              <button
+                type="button"
+                onClick={() => onUpdateSettings({ veterancyLevel: 0 })}
+                className={`px-2 py-0.5 rounded-sm font-medium cursor-pointer ${
+                  settings.veterancyLevel === 0
+                    ? 'bg-gradient-to-b from-[#DFB763] to-[#A67E32] text-[#090B0E] font-semibold'
+                    : 'text-stone-400 hover:text-stone-100'
+                }`}
+              >
+                {lang === 'fr' ? 'Base (0)' : 'Base (0)'}
+              </button>
+              <button
+                type="button"
+                onClick={() => onUpdateSettings({ veterancyLevel: 10 })}
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-sm font-medium cursor-pointer ${
+                  settings.veterancyLevel === 10
+                    ? 'bg-gradient-to-b from-[#DFB763] to-[#A67E32] text-[#090B0E] font-semibold'
+                    : 'text-stone-400 hover:text-stone-100'
+                }`}
+              >
+                <GameSprite spriteId="vet10" className="w-3.5 h-3.5" />
+                <span>{lang === 'fr' ? 'Max (10)' : 'Max (10)'}</span>
+              </button>
+              {settings.veterancyLevel > 0 && settings.veterancyLevel < 10 && (
+                <span className="px-1.5 font-mono-num text-[10px] text-[#E6D096]">
+                  XP {settings.veterancyLevel}
+                </span>
+              )}
             </div>
           </div>
         </div>

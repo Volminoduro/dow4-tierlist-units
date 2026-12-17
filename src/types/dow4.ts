@@ -298,6 +298,10 @@ export interface ArmySlot {
   count: number;
   /** Index dans unit.wargear, ou -1 / omis pour l'équipement de base */
   wargearIdx?: number;
+  /** Niveau de vétérance spécifique à cet emplacement (0..10), surcharge celui de l'armée */
+  veterancyLevel?: number;
+  /** Liste combinatoire d'IDs de technologies actives spécifiquement pour cet emplacement */
+  enabledTechIds?: string[];
 }
 
 export interface ArmyComposition {
@@ -305,6 +309,10 @@ export interface ArmyComposition {
   name?: string;
   faction: FactionId;
   slots: ArmySlot[];
+  /** Niveau de vétérance par défaut de cette armée (0..10) */
+  veterancyLevel?: number;
+  /** Liste combinatoire d'IDs de technologies de faction actives pour cette armée */
+  enabledTechIds?: string[];
 }
 
 export interface ArmyConstraints {
@@ -361,6 +369,8 @@ export interface ArmyBattleSlotReport {
   damageDealt: number;
   abilityCasts?: number;
   eliminatedAt: number | null;
+  veterancyLevel?: number;
+  appliedTechIds?: string[];
 }
 
 export interface ArmyBattleResult {
