@@ -4,7 +4,7 @@ import { COPY } from '../data/i18n';
 import type { Lang, SimSettings } from '../types/dow4';
 import { GameSprite } from './RoleIcon';
 
-export type AppTab = 'tierlist' | 'units' | 'duellab' | 'comps' | 'battle' | 'method';
+export type AppTab = 'tierlist' | 'duellab' | 'comps' | 'battle' | 'method';
 
 interface TopBarProps {
   activeTab: AppTab;
@@ -26,7 +26,6 @@ export function TopBar({
   const c = COPY[lang];
   const tabs: Array<{ id: AppTab; label: string }> = [
     { id: 'tierlist', label: c.navTierList },
-    { id: 'units', label: c.navUnits },
     { id: 'duellab', label: c.navDuelLab },
     { id: 'comps', label: c.navComps },
     { id: 'battle', label: c.navBattle },

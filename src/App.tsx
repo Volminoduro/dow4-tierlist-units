@@ -8,7 +8,6 @@ import { SidebarFilters } from './components/SidebarFilters';
 import { TierListView, type TierViewMode } from './components/TierListView';
 import { TopBar, type AppTab } from './components/TopBar';
 import { UnitDetailDrawer } from './components/UnitDetailDrawer';
-import { UnitsDatabaseView } from './components/UnitsDatabaseView';
 import { matchesUnitSearch } from './data/dow4Metadata';
 import { DOW4_UNITS } from './data/dow4Units';
 import {
@@ -25,7 +24,7 @@ import type { DuelWorkerResponse } from './sim/duelWorker';
 import type { ArmyComposition, ArmourType, FactionId, Lang, SimSettings, UsageKey } from './types/dow4';
 
 const STORAGE_KEY = 'dow4_tierlist_prefs_v4';
-const VALID_TABS: AppTab[] = ['tierlist', 'units', 'duellab', 'comps', 'battle', 'method'];
+const VALID_TABS: AppTab[] = ['tierlist', 'duellab', 'comps', 'battle', 'method'];
 
 function readTabFromHash(): AppTab {
   if (typeof window === 'undefined') return 'tierlist';
@@ -444,17 +443,6 @@ export default function App() {
               onClearAllFilters={clearAllFilters}
             />
           </div>
-        )}
-
-        {activeTab === 'units' && (
-          <UnitsDatabaseView
-            lang={lang}
-            units={DOW4_UNITS}
-            summaries={summaries}
-            bestVariantByUnit={bestVariantByUnit}
-            settings={settings}
-            onSelectVariant={handleToggleSelectVariant}
-          />
         )}
 
         {activeTab === 'duellab' && (

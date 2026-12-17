@@ -54,7 +54,19 @@ interface TierListViewProps {
   onClearAllFilters: () => void;
 }
 
-type SortKey = 'winRate' | 'name' | 'cost' | 'pop' | 'hp' | 'armour' | 'ranged' | 'melee';
+type SortKey =
+  | 'winRate'
+  | 'name'
+  | 'cost'
+  | 'pop'
+  | 'hp'
+  | 'ehp'
+  | 'armour'
+  | 'ranged'
+  | 'melee'
+  | 'range'
+  | 'speed'
+  | 'reinforce';
 
 function CostWithIcons({ variant }: { variant: UnitVariant }) {
   const { unit, effectiveReq, effectivePow, effectiveDom } = variant;
@@ -116,6 +128,7 @@ export function TierListView({
   const c = COPY[lang];
   const [sortKey, setSortKey] = useState<SortKey>('winRate');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
+  const [showAllCols, setShowAllCols] = useState(false);
   const [matrixSort, setMatrixSort] = useState<'winRate' | (typeof USAGE_KEYS)[number]>('winRate');
 
   const factionBanner = selectedFaction !== 'all' ? FACTIONS[selectedFaction] : null;
@@ -140,19 +153,30 @@ export function TierListView({
           return (a.unit.pop - b.unit.pop) * mult;
         case 'hp':
           return (a.effectiveHp - b.effectiveHp) * mult;
+        case 'ehp':
+          return ((sa?.ehp || a.effectiveHp) - (sb?.ehp || b.effectiveHp)) * mult;
         case 'armour':
           return (a.effectiveArmour - b.effectiveArmour) * mult;
         case 'ranged':
           return (a.effectiveRangedDps - b.effectiveRangedDps) * mult;
         case 'melee':
           return (a.effectiveMeleeDps - b.effectiveMeleeDps) * mult;
+        case 'range': {
+          const ra = a.wargearIdx >= 0 ? (a.unit.wargear[a.wargearIdx]?.range ?? a.unit.range) : a.unit.range;
+          const rb = b.wargearIdx >= 0 ? (b.unit.wargear[b.wargearIdx]?.range ?? b.unit.range) : b.unit.range;
+          return (ra - rb) * mult;
+        }
+        case 'speed':
+          return (a.unit.speed - b.unit.speed) * mult;
+        case 'reinforce':
+          return (a.unit.reinforceCost - b.unit.reinforceCost) * mult;
         case 'winRate':
         default:
           return ((sa?.winRate || 0) - (sb?.winRate || 0)) * mult;
       }
     });
     return arr;
-  }, [variants, summaries, sortKey, sortDir]);
+  }, [variants, summaries, sortKey, sortDir, lang]);
 
   const sortedForMatrix = useMemo(() => {
     return variants.slice().sort((a, b) => {
@@ -751,188 +775,270 @@ export function TierListView({
         </div>
       ) : viewMode === 'table' ? (
         /* VUE TABLEAU */
-        <div className="dow-panel rounded-md overflow-x-auto max-h-[78vh]">
-          <table className="w-full border-collapse text-xs">
-            <thead className="sticky top-0 z-10 bg-[#151516] border-b border-[#33312D] text-[#C5C1B8]">
-              <tr>
-                <th className="py-2.5 px-3 text-left font-semibold">Tier</th>
-                <th
-                  onClick={() => toggleSort('name')}
-                  className={`py-2.5 px-3 text-left font-semibold cursor-pointer hover:text-[#F0CA73] whitespace-nowrap ${
-                    sortKey === 'name' ? 'text-[#F0CA73]' : ''
-                  }`}
-                >
-                  {lang === 'fr' ? 'Unité' : 'Unit'}
-                  {sortArrow('name')}
-                </th>
-                <th className="py-2.5 px-3 text-left font-semibold">
-                  {lang === 'fr' ? 'Armure' : 'Armour'}
-                </th>
-                <th
-                  onClick={() => toggleSort('cost')}
-                  className={`py-2.5 px-3 text-right font-semibold cursor-pointer hover:text-[#F0CA73] whitespace-nowrap ${
-                    sortKey === 'cost' ? 'text-[#F0CA73]' : ''
-                  }`}
-                >
-                  <span className="inline-flex items-center gap-1 justify-end">
-                    <ResourceIcon kind="req" className="w-3.5 h-3.5" />
-                    {lang === 'fr' ? 'Coût éq.' : 'Eq. Cost'}
-                    {sortArrow('cost')}
-                  </span>
-                </th>
-                <th
-                  onClick={() => toggleSort('pop')}
-                  className={`py-2.5 px-3 text-right font-semibold cursor-pointer hover:text-[#F0CA73] whitespace-nowrap ${
-                    sortKey === 'pop' ? 'text-[#F0CA73]' : ''
-                  }`}
-                >
-                  <span className="inline-flex items-center gap-1 justify-end">
-                    <GameSprite spriteId="u15" className="w-3.5 h-3.5" />
-                    Pop{sortArrow('pop')}
-                  </span>
-                </th>
-                <th
-                  onClick={() => toggleSort('hp')}
-                  className={`py-2.5 px-3 text-right font-semibold cursor-pointer hover:text-[#F0CA73] whitespace-nowrap ${
-                    sortKey === 'hp' ? 'text-[#F0CA73]' : ''
-                  }`}
-                >
-                  <span className="inline-flex items-center gap-1 justify-end">
-                    <GameSprite spriteId="u46" className="w-3.5 h-3.5" />
-                    PV{sortArrow('hp')}
-                  </span>
-                </th>
-                <th
-                  onClick={() => toggleSort('armour')}
-                  className={`py-2.5 px-3 text-right font-semibold cursor-pointer hover:text-[#F0CA73] whitespace-nowrap ${
-                    sortKey === 'armour' ? 'text-[#F0CA73]' : ''
-                  }`}
-                >
-                  <span className="inline-flex items-center gap-1 justify-end">
-                    <GameSprite spriteId="u42" className="w-3.5 h-3.5" />
-                    Arm.{sortArrow('armour')}
-                  </span>
-                </th>
-                <th
-                  onClick={() => toggleSort('ranged')}
-                  className={`py-2.5 px-3 text-right font-semibold cursor-pointer hover:text-[#F0CA73] whitespace-nowrap ${
-                    sortKey === 'ranged' ? 'text-[#F0CA73]' : ''
-                  }`}
-                >
-                  <span className="inline-flex items-center gap-1 justify-end">
-                    <GameSprite spriteId="u51" className="w-3.5 h-3.5" />
-                    DPS Tir{sortArrow('ranged')}
-                  </span>
-                </th>
-                <th
-                  onClick={() => toggleSort('melee')}
-                  className={`py-2.5 px-3 text-right font-semibold cursor-pointer hover:text-[#F0CA73] whitespace-nowrap ${
-                    sortKey === 'melee' ? 'text-[#F0CA73]' : ''
-                  }`}
-                >
-                  <span className="inline-flex items-center gap-1 justify-end">
-                    <GameSprite spriteId="u50" className="w-3.5 h-3.5" />
-                    DPS Mêlée{sortArrow('melee')}
-                  </span>
-                </th>
-                <th
-                  onClick={() => toggleSort('winRate')}
-                  className={`py-2.5 px-3 text-right font-semibold cursor-pointer hover:text-[#F0CA73] whitespace-nowrap ${
-                    sortKey === 'winRate' ? 'text-[#F0CA73]' : ''
-                  }`}
-                >
-                  {lang === 'fr' ? 'Victoires' : 'Win %'}
-                  {sortArrow('winRate')}
-                </th>
-                <th className="py-2.5 px-3 text-left font-semibold">
-                  {lang === 'fr' ? 'Usage principal' : 'Primary Usage'}
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#232220]">
-              {sortedForTable.map((v) => {
-                const u = v.unit;
-                const sum = summaries[v.variantId];
-                const fm = FACTIONS[u.faction];
-                const ts = TIER_STYLE[sum?.tier || 'C'];
-                const wr = Math.round((sum?.winRate || 0) * 100);
-                const topAnti = sum?.anti[0]
-                  ? lang === 'fr'
-                    ? USAGE_META[sum.anti[0].key].shortFr
-                    : USAGE_META[sum.anti[0].key].shortEn
-                  : '—';
-
-                return (
-                  <tr
-                    key={v.variantId}
-                    data-unit-trigger="true"
-                    onClick={() => onSelectVariant(v.variantId)}
-                    className={`cursor-pointer transition-colors ${
-                      selectedVariantId === v.variantId ? 'bg-[#C5AC6B]/14' : 'hover:bg-[#1B1A19]'
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-end">
+            <button
+              type="button"
+              onClick={() => setShowAllCols((v) => !v)}
+              className={`inline-flex items-center gap-1.5 rounded-xs border px-2 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
+                showAllCols
+                  ? 'dow-pill-active font-semibold'
+                  : 'border-[#2E2D2A] bg-[#151516] text-[#B5B1A8] hover:border-[#5C533D] hover:text-[#ECE7DC]'
+              }`}
+            >
+              <span>{showAllCols ? (lang === 'fr' ? '− colonnes' : '− columns') : (lang === 'fr' ? '+ colonnes' : '+ columns')}</span>
+              <span className="text-[10px] opacity-75">
+                ({lang === 'fr' ? 'EHP, Portée, Vitesse, Renfort' : 'EHP, Range, Speed, Reinforce'})
+              </span>
+            </button>
+          </div>
+          <div className="dow-panel rounded-md overflow-x-auto max-h-[78vh]">
+            <table className="w-full border-collapse text-xs">
+              <thead className="sticky top-0 z-10 bg-[#151516] border-b border-[#33312D] text-[#C5C1B8]">
+                <tr>
+                  <th className="py-2.5 px-3 text-left font-semibold">Tier</th>
+                  <th
+                    onClick={() => toggleSort('name')}
+                    className={`py-2.5 px-3 text-left font-semibold cursor-pointer hover:text-[#F0CA73] whitespace-nowrap ${
+                      sortKey === 'name' ? 'text-[#F0CA73]' : ''
                     }`}
                   >
-                    <td className="py-2 px-3">
-                      <span className={`font-display text-base font-extrabold ${ts.text}`}>
-                        {sum?.tier}
-                      </span>
-                    </td>
-                    <td className="py-2 px-3">
-                      <div className="flex items-center gap-2">
-                        <UnitPortrait unit={u} className="w-6 h-8 rounded-xs border border-[#2F3643]" />
-                        <RoleIcon unit={u} className="w-3.5 h-3.5" />
-                        <span className="font-medium text-stone-100 whitespace-nowrap">{getUnitName(u, lang)}</span>
-                        {v.wargearName && v.wargearIdx >= 0 && (() => {
-                          const wgInfo = getWargearInfo(u, u.wargear[v.wargearIdx]);
-                          return (
-                            <span
-                              className="inline-flex items-center gap-1 rounded-xs border border-[#5A4728]/70 bg-[#1F190E] px-1.5 py-0.5 text-[10px] text-[#F0CA73] whitespace-nowrap"
-                              title={lang === 'fr' ? wgInfo.descFr : wgInfo.descEn}
-                            >
-                              <GameSprite spriteId={wgInfo.iconSprite} className="w-3 h-3 shrink-0" />
-                              <span>{v.wargearName}</span>
-                              {wgInfo.cooldownSec !== null && (
-                                <span className="font-mono-num text-sky-300">· {wgInfo.cooldownSec}s</span>
-                              )}
-                            </span>
-                          );
-                        })()}
-                        <img
-                          src={fm.crestPath}
-                          alt={fm.shortName}
-                          title={lang === 'fr' ? fm.nameFr : fm.nameEn}
-                          referrerPolicy="no-referrer"
-                          className="w-4 h-4 object-contain shrink-0"
-                        />
-                      </div>
-                    </td>
-                    <td className="py-2 px-3 text-stone-300 whitespace-nowrap">
-                      {labelArmour(u.armourType, lang, true)}
-                    </td>
-                    <td className="py-2 px-3 text-right font-mono-num text-stone-200">
-                      {sum?.effectiveCost}
-                    </td>
-                    <td className="py-2 px-3 text-right font-mono-num text-stone-300">
-                      {u.pop === 0 ? 'Cmd' : isCommander(u) ? `${u.pop} · Cmd` : u.pop}
-                    </td>
-                    <td className="py-2 px-3 text-right font-mono-num text-stone-200">
-                      {v.effectiveHp.toLocaleString()}
-                    </td>
-                    <td className="py-2 px-3 text-right font-mono-num text-stone-300">{v.effectiveArmour}</td>
-                    <td className="py-2 px-3 text-right font-mono-num text-stone-300">
-                      {v.effectiveRangedDps > 0 ? Math.round(v.effectiveRangedDps) : '—'}
-                    </td>
-                    <td className="py-2 px-3 text-right font-mono-num text-stone-300">
-                      {v.effectiveMeleeDps > 0 ? Math.round(v.effectiveMeleeDps) : '—'}
-                    </td>
-                    <td className="py-2 px-3 text-right font-mono-num font-bold text-[#F0CA73]">
-                      {wr}%
-                    </td>
-                    <td className="py-2 px-3 text-stone-300 whitespace-nowrap">{topAnti}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+                    {lang === 'fr' ? 'Unité' : 'Unit'}
+                    {sortArrow('name')}
+                  </th>
+                  <th className="py-2.5 px-3 text-left font-semibold">
+                    {lang === 'fr' ? 'Armure' : 'Armour'}
+                  </th>
+                  <th
+                    onClick={() => toggleSort('cost')}
+                    className={`py-2.5 px-3 text-right font-semibold cursor-pointer hover:text-[#F0CA73] whitespace-nowrap ${
+                      sortKey === 'cost' ? 'text-[#F0CA73]' : ''
+                    }`}
+                  >
+                    <span className="inline-flex items-center gap-1 justify-end">
+                      <ResourceIcon kind="req" className="w-3.5 h-3.5" />
+                      {lang === 'fr' ? 'Coût éq.' : 'Eq. Cost'}
+                      {sortArrow('cost')}
+                    </span>
+                  </th>
+                  <th
+                    onClick={() => toggleSort('pop')}
+                    className={`py-2.5 px-3 text-right font-semibold cursor-pointer hover:text-[#F0CA73] whitespace-nowrap ${
+                      sortKey === 'pop' ? 'text-[#F0CA73]' : ''
+                    }`}
+                  >
+                    <span className="inline-flex items-center gap-1 justify-end">
+                      <GameSprite spriteId="u15" className="w-3.5 h-3.5" />
+                      Pop{sortArrow('pop')}
+                    </span>
+                  </th>
+                  <th
+                    onClick={() => toggleSort('hp')}
+                    className={`py-2.5 px-3 text-right font-semibold cursor-pointer hover:text-[#F0CA73] whitespace-nowrap ${
+                      sortKey === 'hp' ? 'text-[#F0CA73]' : ''
+                    }`}
+                  >
+                    <span className="inline-flex items-center gap-1 justify-end">
+                      <GameSprite spriteId="u46" className="w-3.5 h-3.5" />
+                      PV{sortArrow('hp')}
+                    </span>
+                  </th>
+                  {showAllCols && (
+                    <th
+                      onClick={() => toggleSort('ehp')}
+                      className={`py-2.5 px-3 text-right font-semibold cursor-pointer hover:text-[#F0CA73] whitespace-nowrap ${
+                        sortKey === 'ehp' ? 'text-[#F0CA73]' : ''
+                      }`}
+                    >
+                      EHP{sortArrow('ehp')}
+                    </th>
+                  )}
+                  <th
+                    onClick={() => toggleSort('armour')}
+                    className={`py-2.5 px-3 text-right font-semibold cursor-pointer hover:text-[#F0CA73] whitespace-nowrap ${
+                      sortKey === 'armour' ? 'text-[#F0CA73]' : ''
+                    }`}
+                  >
+                    <span className="inline-flex items-center gap-1 justify-end">
+                      <GameSprite spriteId="u42" className="w-3.5 h-3.5" />
+                      Arm.{sortArrow('armour')}
+                    </span>
+                  </th>
+                  <th
+                    onClick={() => toggleSort('ranged')}
+                    className={`py-2.5 px-3 text-right font-semibold cursor-pointer hover:text-[#F0CA73] whitespace-nowrap ${
+                      sortKey === 'ranged' ? 'text-[#F0CA73]' : ''
+                    }`}
+                  >
+                    <span className="inline-flex items-center gap-1 justify-end">
+                      <GameSprite spriteId="u51" className="w-3.5 h-3.5" />
+                      DPS Tir{sortArrow('ranged')}
+                    </span>
+                  </th>
+                  <th
+                    onClick={() => toggleSort('melee')}
+                    className={`py-2.5 px-3 text-right font-semibold cursor-pointer hover:text-[#F0CA73] whitespace-nowrap ${
+                      sortKey === 'melee' ? 'text-[#F0CA73]' : ''
+                    }`}
+                  >
+                    <span className="inline-flex items-center gap-1 justify-end">
+                      <GameSprite spriteId="u50" className="w-3.5 h-3.5" />
+                      DPS Mêlée{sortArrow('melee')}
+                    </span>
+                  </th>
+                  {showAllCols && (
+                    <>
+                      <th
+                        onClick={() => toggleSort('range')}
+                        className={`py-2.5 px-3 text-right font-semibold cursor-pointer hover:text-[#F0CA73] whitespace-nowrap ${
+                          sortKey === 'range' ? 'text-[#F0CA73]' : ''
+                        }`}
+                      >
+                        {lang === 'fr' ? 'Portée' : 'Range'}
+                        {sortArrow('range')}
+                      </th>
+                      <th
+                        onClick={() => toggleSort('speed')}
+                        className={`py-2.5 px-3 text-right font-semibold cursor-pointer hover:text-[#F0CA73] whitespace-nowrap ${
+                          sortKey === 'speed' ? 'text-[#F0CA73]' : ''
+                        }`}
+                      >
+                        {lang === 'fr' ? 'Vit.' : 'Spd'}
+                        {sortArrow('speed')}
+                      </th>
+                      <th
+                        onClick={() => toggleSort('reinforce')}
+                        className={`py-2.5 px-3 text-right font-semibold cursor-pointer hover:text-[#F0CA73] whitespace-nowrap ${
+                          sortKey === 'reinforce' ? 'text-[#F0CA73]' : ''
+                        }`}
+                      >
+                        {lang === 'fr' ? 'Renfort' : 'Reinf.'}
+                        {sortArrow('reinforce')}
+                      </th>
+                    </>
+                  )}
+                  <th
+                    onClick={() => toggleSort('winRate')}
+                    className={`py-2.5 px-3 text-right font-semibold cursor-pointer hover:text-[#F0CA73] whitespace-nowrap ${
+                      sortKey === 'winRate' ? 'text-[#F0CA73]' : ''
+                    }`}
+                  >
+                    {lang === 'fr' ? 'Victoires' : 'Win %'}
+                    {sortArrow('winRate')}
+                  </th>
+                  <th className="py-2.5 px-3 text-left font-semibold">
+                    {lang === 'fr' ? 'Usage principal' : 'Primary Usage'}
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#232220]">
+                {sortedForTable.map((v) => {
+                  const u = v.unit;
+                  const sum = summaries[v.variantId];
+                  const fm = FACTIONS[u.faction];
+                  const ts = TIER_STYLE[sum?.tier || 'C'];
+                  const wr = Math.round((sum?.winRate || 0) * 100);
+                  const effRange = v.wargearIdx >= 0 ? (u.wargear[v.wargearIdx]?.range ?? u.range) : u.range;
+                  const topAnti = sum?.anti[0]
+                    ? lang === 'fr'
+                      ? USAGE_META[sum.anti[0].key].shortFr
+                      : USAGE_META[sum.anti[0].key].shortEn
+                    : '—';
+
+                  return (
+                    <tr
+                      key={v.variantId}
+                      data-unit-trigger="true"
+                      onClick={() => onSelectVariant(v.variantId)}
+                      className={`cursor-pointer transition-colors ${
+                        selectedVariantId === v.variantId ? 'bg-[#C5AC6B]/14' : 'hover:bg-[#1B1A19]'
+                      }`}
+                    >
+                      <td className="py-2 px-3">
+                        <span className={`font-display text-base font-extrabold ${ts.text}`}>
+                          {sum?.tier}
+                        </span>
+                      </td>
+                      <td className="py-2 px-3">
+                        <div className="flex items-center gap-2">
+                          <UnitPortrait unit={u} className="w-6 h-8 rounded-xs border border-[#2F3643]" />
+                          <RoleIcon unit={u} className="w-3.5 h-3.5" />
+                          <span className="font-medium text-stone-100 whitespace-nowrap">{getUnitName(u, lang)}</span>
+                          {v.wargearName && v.wargearIdx >= 0 && (() => {
+                            const wgInfo = getWargearInfo(u, u.wargear[v.wargearIdx]);
+                            return (
+                              <span
+                                className="inline-flex items-center gap-1 rounded-xs border border-[#5A4728]/70 bg-[#1F190E] px-1.5 py-0.5 text-[10px] text-[#F0CA73] whitespace-nowrap"
+                                title={lang === 'fr' ? wgInfo.descFr : wgInfo.descEn}
+                              >
+                                <GameSprite spriteId={wgInfo.iconSprite} className="w-3 h-3 shrink-0" />
+                                <span>{v.wargearName}</span>
+                                {wgInfo.cooldownSec !== null && (
+                                  <span className="font-mono-num text-sky-300">· {wgInfo.cooldownSec}s</span>
+                                )}
+                              </span>
+                            );
+                          })()}
+                          <img
+                            src={fm.crestPath}
+                            alt={fm.shortName}
+                            title={lang === 'fr' ? fm.nameFr : fm.nameEn}
+                            referrerPolicy="no-referrer"
+                            className="w-4 h-4 object-contain shrink-0"
+                          />
+                        </div>
+                      </td>
+                      <td className="py-2 px-3 text-stone-300 whitespace-nowrap">
+                        {labelArmour(u.armourType, lang, true)}
+                      </td>
+                      <td className="py-2 px-3 text-right font-mono-num text-stone-200">
+                        {sum?.effectiveCost}
+                      </td>
+                      <td className="py-2 px-3 text-right font-mono-num text-stone-300">
+                        {u.pop === 0 ? 'Cmd' : isCommander(u) ? `${u.pop} · Cmd` : u.pop}
+                      </td>
+                      <td className="py-2 px-3 text-right font-mono-num text-stone-200">
+                        {v.effectiveHp.toLocaleString()}
+                      </td>
+                      {showAllCols && (
+                        <td className="py-2 px-3 text-right font-mono-num text-stone-200">
+                          {(sum?.ehp ?? v.effectiveHp).toLocaleString()}
+                        </td>
+                      )}
+                      <td className="py-2 px-3 text-right font-mono-num text-stone-300">{v.effectiveArmour}</td>
+                      <td className="py-2 px-3 text-right font-mono-num text-stone-300">
+                        {v.effectiveRangedDps > 0 ? Math.round(v.effectiveRangedDps) : '—'}
+                      </td>
+                      <td className="py-2 px-3 text-right font-mono-num text-stone-300">
+                        {v.effectiveMeleeDps > 0 ? Math.round(v.effectiveMeleeDps) : '—'}
+                      </td>
+                      {showAllCols && (
+                        <>
+                          <td className="py-2 px-3 text-right font-mono-num text-stone-300">
+                            {effRange > 0 ? effRange : '—'}
+                          </td>
+                          <td className="py-2 px-3 text-right font-mono-num text-stone-300">
+                            {u.speed}
+                          </td>
+                          <td className="py-2 px-3 text-right font-mono-num text-stone-300 whitespace-nowrap">
+                            {u.reinforceCost > 0
+                              ? `${u.reinforceCost}${u.reinforceRes === 'Dominion' ? ' Dom' : u.reinforceRes === 'Power' ? ' Én' : ' Req'}`
+                              : u.regenModelSec
+                                ? `${u.regenModelSec}s`
+                                : '—'}
+                          </td>
+                        </>
+                      )}
+                      <td className="py-2 px-3 text-right font-mono-num font-bold text-[#F0CA73]">
+                        {wr}%
+                      </td>
+                      <td className="py-2 px-3 text-stone-300 whitespace-nowrap">{topAnti}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         </div>
       ) : (
         /* VUE MATRICE TYPOLOGIQUE */
