@@ -62,6 +62,8 @@ export interface WargearOption {
   wholeSquadSwap?: boolean;
   /** Nombre exact de figurines ajoutées (utile pour les combinaisons Boss Nob + Mobbin' Up). */
   modelsBonus?: number;
+  /** Niveau de vétérance minimal requis pour débloquer cet équipement (ex. Orks : Boss Nob niv. 1, Mobbin' Up I niv. 3, Mobbin' Up II niv. 6). */
+  minVetLevel?: number;
   /** Présent sur les variantes synthétiques combinées (ex. Transdimensional Beamer ×3 + Undying Legions I). */
   combinedFrom?: WargearComponentRef[];
   category?: WargearCategory;

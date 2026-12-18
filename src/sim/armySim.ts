@@ -344,7 +344,8 @@ function buildFormations(
     const isBackline = eff.rangedDps > eff.meleeDps * 1.15 && eff.range >= 35;
     const wgName = validWgIdx >= 0 ? u.wargear[validWgIdx].name : null;
     const abilities = slotSettings.useActiveAbilities ? getUnitActiveAbilities(u, validWgIdx) : [];
-    const effectiveVet = Math.max(slotSettings.veterancyLevel, eff.techMods.minVetLevel);
+    const wgMinVet = validWgIdx >= 0 ? (u.wargear[validWgIdx].minVetLevel ?? 0) : 0;
+    const effectiveVet = Math.max(slotSettings.veterancyLevel, eff.techMods.minVetLevel, wgMinVet);
 
     out.push({
       unit: u,

@@ -202,7 +202,7 @@ export function getEffectiveUnitProfile(
 ): EffectiveUnitProfile {
   const wg = wargearIdx >= 0 && wargearIdx < u.wargear.length ? u.wargear[wargearIdx] : null;
   const tech = getUnitTechMods(u, s);
-  const effectiveVetLevel = Math.max(vetOverride ?? s.veterancyLevel, tech.minVetLevel);
+  const effectiveVetLevel = Math.max(vetOverride ?? s.veterancyLevel, tech.minVetLevel, wg?.minVetLevel ?? 0);
   const vet = getVeterancyMods(u, effectiveVetLevel);
   const combinedMods: ResolvedTechMods =
     vet.dpsMult === 1
@@ -825,8 +825,18 @@ export function simulateDuel(
 ): DetailedDuelResult {
   const wgIdxA = options?.wargearA ?? -1;
   const wgIdxB = options?.wargearB ?? -1;
-  const effA = options?.effA ?? getEffectiveUnitProfile(a, s, wgIdxA, options?.vetLevelA);
-  const effB = options?.effB ?? getEffectiveUnitProfile(b, s, wgIdxB, options?.vetLevelB);
+  const wgA = wgIdxA >= 0 && wgIdxA < a.wargear.length ? a.wargear[wgIdxA] : null;
+  const wgB = wgIdxB >= 0 && wgIdxB < b.wargear.length ? b.wargear[wgIdxB] : null;
+  const wgVetFloor = Math.max(wgA?.minVetLevel ?? 0, wgB?.minVetLevel ?? 0);
+  const vetFloorOverride = wgVetFloor > s.veterancyLevel ? wgVetFloor : undefined;
+  const effA =
+    options?.effA && !(vetFloorOverride !== undefined && (wgA?.minVetLevel ?? 0) < vetFloorOverride && options?.vetLevelA === undefined)
+      ? options.effA
+      : getEffectiveUnitProfile(a, s, wgIdxA, options?.vetLevelA ?? vetFloorOverride);
+  const effB =
+    options?.effB && !(vetFloorOverride !== undefined && options?.vetLevelB === undefined)
+      ? options.effB
+      : getEffectiveUnitProfile(b, s, wgIdxB, options?.vetLevelB ?? vetFloorOverride);
 
   const stratA =
     options?.strategyA && options.strategyA !== 'auto'

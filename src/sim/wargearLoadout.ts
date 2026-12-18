@@ -90,6 +90,14 @@ function dropsRanged(wg: WargearOption): boolean {
   return !wg.rangedByArmour && !!wg.meleeByArmour && /(shield|killsaw)/i.test(wg.name);
 }
 
+function getAtomicWargearMinVetLevel(name: string): number | undefined {
+  const n = name.trim();
+  if (/^boss nob$/i.test(n)) return 1;
+  if (/^mobbin' up i$/i.test(n)) return 3;
+  if (/^mobbin' up ii$/i.test(n)) return 6;
+  return undefined;
+}
+
 /**
  * Compose un profil `WargearOption` exact à partir d'une liste d'équipements atomiques
  * et de leur nombre d'emplacements (`slots >= 1`).
@@ -125,6 +133,7 @@ export function composeWargearSelection(
   let hpBonus = 0;
   let armBonus = 0;
   let modelsBonus = 0;
+  let minVetLevel = 0;
   let rangeOverride: number | undefined;
   let droppedRanged = false;
 
@@ -145,6 +154,7 @@ export function composeWargearSelection(
     hpBonus += wg.hpBonus * ref.slots;
     armBonus += wg.armBonus * ref.slots;
     modelsBonus += estimateAtomicAddedModels(unit, wg) * ref.slots;
+    if (wg.minVetLevel && wg.minVetLevel > minVetLevel) minVetLevel = wg.minVetLevel;
     if (wg.range !== undefined) rangeOverride = wg.range;
     if (dropsRanged(wg)) droppedRanged = true;
 
@@ -241,6 +251,7 @@ export function composeWargearSelection(
     hpBonus,
     armBonus,
     modelsBonus: modelsBonus > 0 ? modelsBonus : undefined,
+    minVetLevel: minVetLevel > 0 ? minVetLevel : undefined,
     range: rangeOverride,
     rangedByArmour: finalR,
     meleeByArmour: finalM,
@@ -261,7 +272,7 @@ function isCombatRelevantAtomic(wg: WargearOption): boolean {
 
 /**
  * Enrichit les unités avec :
- * 1. Les métadonnées vérifiées (`maxSlots`, `wholeSquadSwap`, `range`) sur leurs équipements atomiques.
+ * 1. Les métadonnées vérifiées (`maxSlots`, `wholeSquadSwap`, `range`, `minVetLevel`) sur leurs équipements atomiques.
  * 2. Les variantes complètes multi-slots (`×2` / `×3`) et combinées (`Armement + Effectif / Chef / Sergent / Mobilité`)
  *    pour que la tier list (`Meilleur` / `Tous`), le laboratoire de duels et l'optimiseur Elo évaluent les vrais builds du jeu.
  */
@@ -272,12 +283,14 @@ export function expandUnitWargearLoadouts(units: Dow4Unit[]): Dow4Unit[] {
       .filter((wg) => !wg.combinedFrom)
       .map((wg) => {
         const rule = unitRules?.[wg.name.trim().toLowerCase()];
-        if (!rule) return wg;
+        const minVet = wg.minVetLevel ?? getAtomicWargearMinVetLevel(wg.name);
+        if (!rule && minVet === undefined) return wg;
         return {
           ...wg,
-          ...(rule.maxSlots !== undefined ? { maxSlots: rule.maxSlots } : {}),
-          ...(rule.wholeSquadSwap !== undefined ? { wholeSquadSwap: rule.wholeSquadSwap } : {}),
-          ...(rule.range !== undefined && wg.range === undefined ? { range: rule.range } : {}),
+          ...(rule?.maxSlots !== undefined ? { maxSlots: rule.maxSlots } : {}),
+          ...(rule?.wholeSquadSwap !== undefined ? { wholeSquadSwap: rule.wholeSquadSwap } : {}),
+          ...(rule?.range !== undefined && wg.range === undefined ? { range: rule.range } : {}),
+          ...(minVet !== undefined ? { minVetLevel: minVet } : {}),
         };
       });
 
