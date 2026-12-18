@@ -13,7 +13,6 @@ import {
 import type { CompsPoolFile } from '../sim/compsPoolKey';
 import type {
   ArmyConstraints,
-  ArmyFrame,
   Dow4Unit,
   SimSettings,
   UnitDuelSummary,
@@ -39,8 +38,6 @@ export function formatLoopClock(ms: number): string {
 const COMPS_PREF_KEY = 'dow4_comps_prefs_v1';
 
 interface CompsPrefs {
-  frame: ArmyFrame;
-  budget: number;
   includeCommander: boolean;
   useBestWargear: boolean;
 }
@@ -51,8 +48,6 @@ function loadCompsPrefs(defaultWargear: boolean): CompsPrefs {
     if (raw) {
       const parsed = JSON.parse(raw);
       return {
-        frame: parsed.frame === 'budget' ? 'budget' : DEFAULT_ARMY_FRAME,
-        budget: typeof parsed.budget === 'number' ? parsed.budget : 4000,
         includeCommander: typeof parsed.includeCommander === 'boolean' ? parsed.includeCommander : true,
         useBestWargear: typeof parsed.useBestWargear === 'boolean' ? parsed.useBestWargear : defaultWargear,
       };
@@ -61,18 +56,12 @@ function loadCompsPrefs(defaultWargear: boolean): CompsPrefs {
     // ignore storage errors
   }
   return {
-    frame: DEFAULT_ARMY_FRAME,
-    budget: 4000,
     includeCommander: true,
     useBestWargear: defaultWargear,
   };
 }
 
 export interface CompsOptimizerController {
-  frame: ArmyFrame;
-  setFrame: (f: ArmyFrame) => void;
-  budget: number;
-  setBudget: (b: number) => void;
   includeCommander: boolean;
   setIncludeCommander: (v: boolean) => void;
   useBestWargear: boolean;
@@ -102,8 +91,6 @@ export function useCompsOptimizer(
   shouldActivate: boolean
 ): CompsOptimizerController {
   const initPrefs = useMemo(() => loadCompsPrefs(settings.wargearMode !== 'base'), []);
-  const [frame, setFrame] = useState<ArmyFrame>(initPrefs.frame);
-  const [budget, setBudget] = useState<number>(initPrefs.budget);
   const [includeCommander, setIncludeCommander] = useState<boolean>(initPrefs.includeCommander);
   const [useBestWargear, setUseBestWargear] = useState<boolean>(initPrefs.useBestWargear);
 
@@ -170,21 +157,21 @@ export function useCompsOptimizer(
     try {
       localStorage.setItem(
         COMPS_PREF_KEY,
-        JSON.stringify({ frame, budget, includeCommander, useBestWargear })
+        JSON.stringify({ includeCommander, useBestWargear })
       );
     } catch {
       // ignore storage errors
     }
-  }, [frame, budget, includeCommander, useBestWargear]);
+  }, [includeCommander, useBestWargear]);
 
   const constraints: ArmyConstraints = useMemo(
     () => ({
-      frame,
-      maxBudget: frame === 'budget' ? budget : Number.POSITIVE_INFINITY,
+      frame: DEFAULT_ARMY_FRAME,
+      maxBudget: Number.POSITIVE_INFINITY,
       popCap: settings.popCap,
       maxCommanders: includeCommander ? 1 : 0,
     }),
-    [frame, budget, settings.popCap, includeCommander]
+    [settings.popCap, includeCommander]
   );
 
   const poolKey = useMemo(
@@ -415,10 +402,6 @@ export function useCompsOptimizer(
   const remainingMs = durationMs !== null ? Math.max(0, durationMs - loopElapsedMs) : null;
 
   return {
-    frame,
-    setFrame,
-    budget,
-    setBudget,
     includeCommander,
     setIncludeCommander,
     useBestWargear,

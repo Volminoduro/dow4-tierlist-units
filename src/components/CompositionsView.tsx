@@ -36,6 +36,18 @@ function marginColor(margin: number): string {
   return `hsla(${hue}, 65%, 42%, ${alpha})`;
 }
 
+type CompSortMode = 'elo' | 'budgetEff';
+
+/**
+ * Elo ajusté au coût de l'armée (référence 4 000 Réq. éq., exposant doux 0,25) :
+ * valorise les compos performantes à coût maîtrisé sans laisser une compo faible bon marché
+ * dépasser une compo championne.
+ */
+function computeBudgetElo(comp: RankedArmyComp): number {
+  const cost = Math.max(500, comp.totalCost);
+  return Math.round(comp.elo / Math.pow(cost / 4000, 0.25));
+}
+
 export function CompositionsView({
   lang,
   units,
@@ -47,12 +59,9 @@ export function CompositionsView({
 }: CompositionsViewProps) {
   const [factionFilters, setFactionFilters] = useState<Set<FactionId>>(new Set());
   const [unitQuery, setUnitQuery] = useState<string>('');
+  const [sortBy, setSortBy] = useState<CompSortMode>('elo');
 
   const {
-    frame,
-    setFrame,
-    budget,
-    setBudget,
     includeCommander,
     setIncludeCommander,
     useBestWargear,
@@ -84,29 +93,36 @@ export function CompositionsView({
     });
   };
 
-  // Liste globale triée par Elo décroissant, avec rang global conservé malgré les filtres
+  // Liste globale triée par Elo pur ou par efficacité budgétaire (Elo ajusté coût), rang global conservé
   const filteredComps = useMemo(() => {
     if (!snapshot) return [];
     const q = unitQuery.trim().toLowerCase();
-    return snapshot.allComps
-      .map((comp, idx) => ({ comp, globalRank: idx + 1 }))
-      .filter(({ comp }) => {
-        if (factionFilters.size > 0 && !factionFilters.has(comp.faction)) return false;
-        if (q) {
-          const matchesUnit = comp.slots.some((s) => {
-            const u = unitById[s.unitId];
-            if (!u) return false;
-            const wg = s.wargearIdx != null && s.wargearIdx >= 0 ? u.wargear[s.wargearIdx] : null;
-            return (
-              matchesUnitSearch(u, q) ||
-              (wg ? wg.name.toLowerCase().includes(q) : false)
-            );
-          });
-          if (!matchesUnit) return false;
-        }
-        return true;
-      });
-  }, [snapshot, factionFilters, unitQuery, unitById]);
+    const ranked = snapshot.allComps
+      .map((comp) => ({ comp, budgetElo: computeBudgetElo(comp) }))
+      .sort((a, b) =>
+        sortBy === 'budgetEff'
+          ? b.budgetElo - a.budgetElo || b.comp.elo - a.comp.elo
+          : b.comp.elo - a.comp.elo || b.comp.avgMargin - a.comp.avgMargin
+      )
+      .map((entry, idx) => ({ ...entry, globalRank: idx + 1 }));
+
+    return ranked.filter(({ comp }) => {
+      if (factionFilters.size > 0 && !factionFilters.has(comp.faction)) return false;
+      if (q) {
+        const matchesUnit = comp.slots.some((s) => {
+          const u = unitById[s.unitId];
+          if (!u) return false;
+          const wg = s.wargearIdx != null && s.wargearIdx >= 0 ? u.wargear[s.wargearIdx] : null;
+          return (
+            matchesUnitSearch(u, q) ||
+            (wg ? wg.name.toLowerCase().includes(q) : false)
+          );
+        });
+        if (!matchesUnit) return false;
+      }
+      return true;
+    });
+  }, [snapshot, factionFilters, unitQuery, unitById, sortBy]);
 
   // Présence des unités calculée dynamiquement sur les compositions filtrées
   const filteredUnitPresence = useMemo(() => {
@@ -320,51 +336,12 @@ export function CompositionsView({
           </div>
         </div>
 
-        {/* Barre de contraintes */}
+        {/* Barre de contraintes (règle unifiée Escarmouche : limite de pop 200 / 180) */}
         <div className="flex flex-wrap items-center gap-4 border-t border-[#252A36] pt-3 text-xs">
-          <div className="flex items-center gap-2">
-            <span className="text-stone-400">{lang === 'fr' ? 'Cadre :' : 'Frame:'}</span>
-            <div className="dow-subpanel flex gap-1 p-1 rounded-sm">
-              <button
-                type="button"
-                onClick={() => setFrame('pop')}
-                className={`px-2.5 py-1 rounded-sm font-medium cursor-pointer ${
-                  frame === 'pop'
-                    ? 'bg-gradient-to-b from-[#DFB763] to-[#A67E32] text-[#090B0E] font-semibold'
-                    : 'text-stone-400 hover:text-stone-100'
-                }`}
-              >
-                {lang === 'fr' ? `Limite de pop (${settings.popCap})` : `Pop Cap (${settings.popCap})`}
-              </button>
-              <button
-                type="button"
-                onClick={() => setFrame('budget')}
-                className={`px-2.5 py-1 rounded-sm font-medium cursor-pointer ${
-                  frame === 'budget'
-                    ? 'bg-gradient-to-b from-[#DFB763] to-[#A67E32] text-[#090B0E] font-semibold'
-                    : 'text-stone-400 hover:text-stone-100'
-                }`}
-              >
-                {lang === 'fr' ? 'Budget ressources' : 'Resource Budget'}
-              </button>
-            </div>
-          </div>
-
-          {frame === 'budget' && (
-            <div className="flex items-center gap-2">
-              <span className="text-stone-400">{lang === 'fr' ? 'Budget :' : 'Budget:'}</span>
-              <select
-                value={budget}
-                onChange={(e) => setBudget(Number(e.target.value))}
-                className="rounded-sm border border-[#2D3340] bg-[#090B0F] px-2 py-1 text-xs font-mono-num text-stone-200"
-              >
-                <option value={3000}>3 000 Réq. éq.</option>
-                <option value={4000}>4 000 Réq. éq.</option>
-                <option value={6000}>6 000 Réq. éq.</option>
-                <option value={8000}>8 000 Réq. éq.</option>
-              </select>
-            </div>
-          )}
+          <span className="inline-flex items-center gap-1.5 rounded-sm border border-[#2D3340] bg-[#0B0E14] px-2.5 py-1 font-mono-num text-[11px] text-[#E6D096]">
+            <GameSprite spriteId="u15" className="w-3.5 h-3.5" />
+            <span>{lang === 'fr' ? `Escarmouche · ${settings.popCap} pop` : `Skirmish · ${settings.popCap} pop`}</span>
+          </span>
 
           <label className="flex items-center gap-1.5 text-stone-300 cursor-pointer select-none">
             <input
@@ -379,8 +356,8 @@ export function CompositionsView({
           <label
             title={
               lang === 'fr'
-                ? 'Sélectionne les équipements selon le cadre actif (puissance/pop en Limite de pop, rentabilité en Budget) et fait muter les équipements directement pendant les combats d’armées.'
-                : 'Selects wargear according to the active frame (power/pop in Pop Cap, cost-efficiency in Budget) and mutates loadouts directly during army battles.'
+                ? 'Sélectionne les équipements optimaux pour la limite de population et fait muter les équipements directement pendant les combats d’armées.'
+                : 'Selects optimal wargear for the pop cap and mutates loadouts directly during army battles.'
             }
             className="flex items-center gap-1.5 text-stone-300 cursor-pointer select-none"
           >
@@ -455,17 +432,9 @@ export function CompositionsView({
             </div>
           </div>
         </div>
-
-        {frame === 'budget' && (
-          <p className="rounded-sm border border-[#5A4728]/70 bg-[#1B160D] px-3 py-1.5 text-[11px] text-[#E6C070]">
-            {lang === 'fr'
-              ? 'Attention : en cadre Budget, les Nécrons dépendent du taux approximatif Dominion ↔ Réquisition. Privilégiez le cadre Limite de pop pour le classement inter-factions équitable.'
-              : 'Note: In Resource Budget mode, Necrons rely on the approximate Dominion ↔ Requisition conversion rate. Prefer Pop Cap mode for fair cross-faction comparisons.'}
-          </p>
-        )}
       </div>
 
-      {/* Barre de filtres (Factions + recherche par unité) */}
+      {/* Barre de filtres (Factions + Tri + recherche par unité) */}
       <div className="dow-panel rounded-md p-3 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-1.5">
           <button
@@ -523,21 +492,56 @@ export function CompositionsView({
           })}
         </div>
 
-        <div className="relative min-w-[200px] flex-1 sm:flex-initial">
-          <Search className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-stone-500" />
-          <input
-            type="text"
-            value={unitQuery}
-            onChange={(e) => setUnitQuery(e.target.value)}
-            placeholder={lang === 'fr' ? 'Filtrer par unité / équipement…' : 'Filter by unit / wargear…'}
-            className="w-full rounded-sm border border-[#2D3340] bg-[#090B0F] pl-8 pr-3 py-1.5 text-xs text-stone-100 placeholder:text-stone-500 focus:border-[#C99B3B]/70 focus:outline-none"
-          />
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1.5 text-xs">
+            <span className="text-stone-400">{lang === 'fr' ? 'Tri :' : 'Sort:'}</span>
+            <div className="dow-subpanel flex gap-1 p-0.5 rounded-sm">
+              <button
+                type="button"
+                onClick={() => setSortBy('elo')}
+                className={`px-2 py-1 rounded-sm text-[11px] font-medium cursor-pointer ${
+                  sortBy === 'elo'
+                    ? 'bg-gradient-to-b from-[#DFB763] to-[#A67E32] text-[#090B0E] font-semibold'
+                    : 'text-stone-400 hover:text-stone-100'
+                }`}
+              >
+                Elo
+              </button>
+              <button
+                type="button"
+                onClick={() => setSortBy('budgetEff')}
+                title={
+                  lang === 'fr'
+                    ? 'Elo ajusté au coût de l’armée : Elo / (coût / 4 000)^0,25. Met en avant les compos fortes à coût contenu (approx. pour les Nécrons via Dominion ↔ Réq.).'
+                    : 'Cost-adjusted Elo: Elo / (cost / 4,000)^0.25. Highlights strong lean armies (approx. for Necrons via Dominion ↔ Req).'
+                }
+                className={`px-2 py-1 rounded-sm text-[11px] font-medium cursor-pointer ${
+                  sortBy === 'budgetEff'
+                    ? 'bg-gradient-to-b from-[#DFB763] to-[#A67E32] text-[#090B0E] font-semibold'
+                    : 'text-stone-400 hover:text-stone-100'
+                }`}
+              >
+                {lang === 'fr' ? 'Efficacité budget' : 'Budget Eff.'}
+              </button>
+            </div>
+          </div>
+
+          <div className="relative min-w-[200px] flex-1 sm:flex-initial">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-stone-500" />
+            <input
+              type="text"
+              value={unitQuery}
+              onChange={(e) => setUnitQuery(e.target.value)}
+              placeholder={lang === 'fr' ? 'Filtrer par unité / équipement…' : 'Filter by unit / wargear…'}
+              className="w-full rounded-sm border border-[#2D3340] bg-[#090B0F] pl-8 pr-3 py-1.5 text-xs text-stone-100 placeholder:text-stone-500 focus:border-[#C99B3B]/70 focus:outline-none"
+            />
+          </div>
         </div>
       </div>
 
-      {/* Corps principal : Toutes les compos triées par Elo + Colonne synthétique */}
+      {/* Corps principal : Toutes les compos triées par Elo ou Efficacité budgétaire + Colonne synthétique */}
       <div className="grid grid-cols-1 xl:grid-cols-[1fr_340px] gap-5 items-start">
-        {/* Liste unifiée triée par Elo décroissant */}
+        {/* Liste unifiée */}
         <div className="space-y-3">
           {filteredComps.length === 0 ? (
             <div className="dow-panel rounded-md p-8 text-center text-sm text-stone-400">
@@ -546,9 +550,10 @@ export function CompositionsView({
                 : 'No compositions match active filters.'}
             </div>
           ) : (
-            filteredComps.map(({ comp, globalRank }) => {
+            filteredComps.map(({ comp, budgetElo, globalRank }) => {
               const fm = FACTIONS[comp.faction];
               const wrPct = Math.round(comp.winRate * 100);
+              const isNecron = comp.faction === 'necrons';
               return (
                 <div
                   key={comp.key}
@@ -582,8 +587,29 @@ export function CompositionsView({
                       <span className="font-display text-sm font-bold text-stone-100">
                         {lang === 'fr' ? fm.nameFr : fm.nameEn}
                       </span>
-                      <span className="font-mono-num rounded-xs border border-[#3E3320] bg-[#1C170E] px-1.5 py-0.5 text-[#F0CA73] font-bold">
+                      <span
+                        className={`font-mono-num rounded-xs border px-1.5 py-0.5 font-bold ${
+                          sortBy === 'elo'
+                            ? 'border-[#3E3320] bg-[#1C170E] text-[#F0CA73]'
+                            : 'border-[#272D38] bg-[#10141C] text-stone-300'
+                        }`}
+                      >
                         Elo {comp.elo}
+                      </span>
+                      <span
+                        title={
+                          lang === 'fr'
+                            ? `Indice d’efficacité budgétaire : Elo / (coût / 4 000)^0,25${isNecron ? ' — approximatif pour les Nécrons (taux Dominion ↔ Réq.)' : ''}`
+                            : `Budget efficiency index: Elo / (cost / 4,000)^0.25${isNecron ? ' — approximate for Necrons (Dominion ↔ Req rate)' : ''}`
+                        }
+                        className={`font-mono-num rounded-xs border px-1.5 py-0.5 ${
+                          sortBy === 'budgetEff'
+                            ? 'border-[#3E3320] bg-[#1C170E] text-[#F0CA73] font-bold'
+                            : 'border-[#272D38] bg-[#10141C] text-stone-400'
+                        }`}
+                      >
+                        {lang === 'fr' ? 'Elo/coût' : 'Cost-Elo'} {isNecron ? '≈' : ''}
+                        {budgetElo}
                       </span>
                       <span
                         className={`font-mono-num font-semibold ${
@@ -598,6 +624,7 @@ export function CompositionsView({
                         {comp.totalPop}/{constraints.popCap}
                       </span>
                       <span className="font-mono-num text-stone-400">
+                        {isNecron ? '≈' : ''}
                         {comp.totalCost.toLocaleString()} {lang === 'fr' ? 'Réq. éq.' : 'eq. Req'}
                       </span>
                     </div>
