@@ -10,9 +10,12 @@ import {
 } from './armySim';
 import {
   computeEffectiveCost,
+  computeEffectiveHp,
   getEffectiveUnitProfile,
+  getSimulatableWargearIndices,
   isCommander,
   isUniqueLimitedUnit,
+  makeVariantId,
   parseVariantId,
 } from './dow4Sim';
 import type {
@@ -89,8 +92,20 @@ function mulberry32(seed: number): () => number {
   };
 }
 
+interface WargearVariant {
+  wargearIdx: number;
+  cost: number;
+  wr: number;
+  isRanged: boolean;
+  rangedDps: number;
+  meleeDps: number;
+  antiVehicleScore: number;
+  antiHeavyScore: number;
+}
+
 interface CandidateUnit {
   unit: Dow4Unit;
+  /** Équipement par défaut sélectionné selon le cadre actif (pop vs budget) */
   wargearIdx: number;
   cost: number;
   pop: number;
@@ -99,6 +114,83 @@ interface CandidateUnit {
   isUniqueLimit: boolean;
   isRanged: boolean;
   isHeavy: boolean;
+  /** Pool d'équipements viables (triés par score adapté au cadre) pour la mutation en combat d'armées */
+  wargearPool: WargearVariant[];
+  wargearByIdx: Map<number, WargearVariant>;
+}
+
+function buildUnitWargearPool(
+  u: Dow4Unit,
+  summaries: Record<string, UnitDuelSummary>,
+  bestVariantByUnit: Record<string, string>,
+  settings: SimSettings,
+  constraints: ArmyConstraints,
+  useBestWargear: boolean
+): WargearVariant[] {
+  const baseEff = getEffectiveUnitProfile(u, settings, -1);
+  const baseEhp = Math.max(1, computeEffectiveHp(u, settings, -1));
+  const baseDps = Math.max(1, Math.max(baseEff.rangedDps, baseEff.meleeDps) + 0.35 * Math.min(baseEff.rangedDps, baseEff.meleeDps));
+  const baseRawPower = Math.sqrt(baseEhp * baseDps);
+  const baseDuelWr = Math.max(0.08, summaries[u.id]?.winRate ?? 0.35);
+
+  const makeVariant = (wgIdx: number): WargearVariant => {
+    const vid = makeVariantId(u.id, wgIdx);
+    const eff = wgIdx < 0 ? baseEff : getEffectiveUnitProfile(u, settings, wgIdx);
+    const ehp = wgIdx < 0 ? baseEhp : Math.max(1, computeEffectiveHp(u, settings, wgIdx));
+    const dps = Math.max(1, Math.max(eff.rangedDps, eff.meleeDps) + 0.35 * Math.min(eff.rangedDps, eff.meleeDps));
+    const rawPower = Math.sqrt(ehp * dps);
+    const cost = computeEffectiveCost(u, settings, wgIdx);
+    const sum = summaries[vid];
+    const duelWr = Math.max(0.08, sum?.winRate ?? baseDuelWr);
+
+    // En cadre Limite de pop, les ressources ne limitent pas l'armée : la puissance brute par pop prime sur le ratio coût.
+    // En cadre Budget, le taux de victoire à coût comparable (duels) reflète directement la rentabilité ressources.
+    const powerRatio = rawPower / Math.max(1, baseRawPower);
+    const frameWr =
+      constraints.frame === 'pop'
+        ? Math.max(0.08, duelWr * Math.pow(powerRatio, 0.75))
+        : duelWr;
+
+    return {
+      wargearIdx: wgIdx,
+      cost,
+      wr: frameWr,
+      isRanged: eff.rangedDps > eff.meleeDps && eff.range >= 35,
+      rangedDps: eff.rangedDps,
+      meleeDps: eff.meleeDps,
+      antiVehicleScore: (sum?.vsArmour.Vehicle ?? 0.35) + (sum?.dpsPer100Cost.Vehicle ?? 0) * 0.02,
+      antiHeavyScore: (sum?.vsArmour['Heavy infantry'] ?? 0.35) + (sum?.dpsPer100Cost['Heavy infantry'] ?? 0) * 0.02,
+    };
+  };
+
+  if (!useBestWargear) {
+    return [makeVariant(-1)];
+  }
+
+  const allIndices = [-1, ...getSimulatableWargearIndices(u)];
+  const allVariants = allIndices.map(makeVariant);
+  allVariants.sort((a, b) => b.wr - a.wr);
+
+  if (allVariants.length <= 6) return allVariants;
+
+  // Garde un sous-ensemble compact et diversifié (top cadre, meilleur duel, meilleur antichar/anti-lourd, meilleur tir/mêlée, base)
+  const kept = new Map<number, WargearVariant>();
+  const add = (v: WargearVariant | undefined) => {
+    if (v && !kept.has(v.wargearIdx)) kept.set(v.wargearIdx, v);
+  };
+
+  for (const v of allVariants.slice(0, 3)) add(v);
+  const duelBestIdx = parseVariantId(bestVariantByUnit[u.id] || u.id).wargearIdx;
+  add(allVariants.find((v) => v.wargearIdx === duelBestIdx));
+  add([...allVariants].sort((a, b) => b.antiVehicleScore - a.antiVehicleScore)[0]);
+  add([...allVariants].sort((a, b) => b.antiHeavyScore - a.antiHeavyScore)[0]);
+  add([...allVariants].sort((a, b) => b.rangedDps - a.rangedDps)[0]);
+  add([...allVariants].sort((a, b) => b.meleeDps - a.meleeDps)[0]);
+  if (constraints.frame === 'budget') {
+    add(allVariants.find((v) => v.wargearIdx === -1));
+  }
+
+  return [...kept.values()].sort((a, b) => b.wr - a.wr);
 }
 
 function buildCandidates(
@@ -107,26 +199,34 @@ function buildCandidates(
   summaries: Record<string, UnitDuelSummary>,
   bestVariantByUnit: Record<string, string>,
   settings: SimSettings,
+  constraints: ArmyConstraints,
   useBestWargear: boolean
 ): CandidateUnit[] {
   return units
     .filter((u) => u.faction === faction && u.hp > 0)
     .map((u) => {
-      const bestVid = useBestWargear ? bestVariantByUnit[u.id] || u.id : u.id;
-      const { wargearIdx } = parseVariantId(bestVid);
-      const wgIdx = useBestWargear ? wargearIdx : -1;
-      const sum = summaries[bestVid] || summaries[u.id];
-      const eff = getEffectiveUnitProfile(u, settings, wgIdx);
+      const wargearPool = buildUnitWargearPool(
+        u,
+        summaries,
+        bestVariantByUnit,
+        settings,
+        constraints,
+        useBestWargear
+      );
+      const primary = wargearPool[0];
+      const wargearByIdx = new Map(wargearPool.map((v) => [v.wargearIdx, v]));
       return {
         unit: u,
-        wargearIdx: wgIdx,
-        cost: computeEffectiveCost(u, settings, wgIdx),
+        wargearIdx: primary.wargearIdx,
+        cost: primary.cost,
         pop: u.pop,
-        wr: Math.max(0.08, sum?.winRate ?? 0.35),
+        wr: primary.wr,
         isCmd: isCommander(u),
         isUniqueLimit: isUniqueLimitedUnit(u),
-        isRanged: eff.rangedDps > eff.meleeDps && eff.range >= 35,
+        isRanged: primary.isRanged,
         isHeavy: u.armourType === 'Vehicle' || u.armourType === 'Monster' || u.armourType === 'Heavy infantry',
+        wargearPool,
+        wargearByIdx,
       };
     });
 }
@@ -142,6 +242,32 @@ function pickWeighted<T>(items: T[], weights: number[], rnd: () => number): T {
   return items[items.length - 1];
 }
 
+function pickWargearForCandidate(
+  c: CandidateUnit,
+  rnd: () => number,
+  remainingBudget: number,
+  exploreProb = 0.25,
+  preferRanged?: boolean
+): WargearVariant | null {
+  const affordable = c.wargearPool.filter((v) => v.cost <= remainingBudget);
+  if (affordable.length === 0) return null;
+  if (affordable.length === 1) return affordable[0];
+
+  if (preferRanged !== undefined) {
+    const matching = affordable.filter((v) => v.isRanged === preferRanged);
+    if (matching.length > 0 && rnd() < 0.75) {
+      return matching[0];
+    }
+  }
+
+  if (rnd() >= exploreProb) return affordable[0];
+  return pickWeighted(
+    affordable,
+    affordable.map((v) => Math.pow(v.wr, 2)),
+    rnd
+  );
+}
+
 /** Remplit une composition dans les limites de pop, budget et plafond de Commandant (inspiré de fill() de TWW3). */
 function fillArmy(
   baseSlots: ArmySlot[],
@@ -150,10 +276,12 @@ function fillArmy(
   includeCommander: boolean,
   rnd: () => number,
   exponent = 3,
-  filterFn?: (c: CandidateUnit) => boolean
+  filterFn?: (c: CandidateUnit) => boolean,
+  exploreWargearProb = 0.22
 ): ArmySlot[] {
   const byId = new Map(candidates.map((c) => [c.unit.id, c]));
-  const counts = new Map<string, { unitId: string; wargearIdx: number; count: number }>();
+  const slotCounts = new Map<string, { unitId: string; wargearIdx: number; count: number }>();
+  const unitCounts = new Map<string, number>();
 
   let usedPop = 0;
   let usedCost = 0;
@@ -163,32 +291,40 @@ function fillArmy(
     const c = byId.get(s.unitId);
     if (!c) continue;
     if (c.isCmd && (!includeCommander || cmdCount >= constraints.maxCommanders)) continue;
+    const wgIdx = s.wargearIdx ?? c.wargearIdx;
+    const wgVar = c.wargearByIdx.get(wgIdx) ?? c.wargearPool[0];
+    const alreadyUnit = unitCounts.get(c.unit.id) ?? 0;
     const maxAllowed = c.isCmd
-      ? Math.min(1, constraints.maxCommanders - cmdCount)
+      ? Math.max(0, Math.min(1, constraints.maxCommanders - cmdCount) - alreadyUnit)
       : c.isUniqueLimit
-        ? Math.min(1, s.count)
+        ? Math.max(0, 1 - alreadyUnit)
         : s.count;
     let added = 0;
     for (let k = 0; k < maxAllowed; k++) {
       if (usedPop + c.pop > constraints.popCap) break;
-      if (constraints.frame === 'budget' && usedCost + c.cost > constraints.maxBudget) break;
+      if (constraints.frame === 'budget' && usedCost + wgVar.cost > constraints.maxBudget) break;
       usedPop += c.pop;
-      usedCost += c.cost;
+      usedCost += wgVar.cost;
       if (c.isCmd) cmdCount += 1;
       added += 1;
     }
     if (added > 0) {
-      counts.set(c.unit.id, { unitId: c.unit.id, wargearIdx: s.wargearIdx ?? c.wargearIdx, count: added });
+      const sk = `${c.unit.id}:${wgVar.wargearIdx}`;
+      const prev = slotCounts.get(sk);
+      if (prev) prev.count += added;
+      else slotCounts.set(sk, { unitId: c.unit.id, wargearIdx: wgVar.wargearIdx, count: added });
+      unitCounts.set(c.unit.id, alreadyUnit + added);
     }
   }
 
   // Optionnellement ajoute 1 Commandant performant si souhaité et manquant
   if (includeCommander && cmdCount < constraints.maxCommanders && rnd() < 0.85) {
+    const remBudget = constraints.frame === 'budget' ? constraints.maxBudget - usedCost : Number.POSITIVE_INFINITY;
     const cmds = candidates.filter(
       (c) =>
         c.isCmd &&
         usedPop + c.pop <= constraints.popCap &&
-        (constraints.frame !== 'budget' || usedCost + c.cost <= constraints.maxBudget)
+        c.wargearPool.some((v) => v.cost <= remBudget)
     );
     if (cmds.length > 0) {
       const picked = pickWeighted(
@@ -196,10 +332,18 @@ function fillArmy(
         cmds.map((c) => Math.pow(c.wr, exponent)),
         rnd
       );
-      counts.set(picked.unit.id, { unitId: picked.unit.id, wargearIdx: picked.wargearIdx, count: 1 });
-      usedPop += picked.pop;
-      usedCost += picked.cost;
-      cmdCount += 1;
+      const wgVar = pickWargearForCandidate(picked, rnd, remBudget, exploreWargearProb);
+      if (wgVar) {
+        slotCounts.set(`${picked.unit.id}:${wgVar.wargearIdx}`, {
+          unitId: picked.unit.id,
+          wargearIdx: wgVar.wargearIdx,
+          count: 1,
+        });
+        unitCounts.set(picked.unit.id, 1);
+        usedPop += picked.pop;
+        usedCost += wgVar.cost;
+        cmdCount += 1;
+      }
     }
   }
 
@@ -208,12 +352,13 @@ function fillArmy(
   const maxCopy = constraints.maxCopiesPerUnit ?? Number.POSITIVE_INFINITY;
 
   for (let guard = 0; guard < 80; guard++) {
+    const remBudget = constraints.frame === 'budget' ? constraints.maxBudget - usedCost : Number.POSITIVE_INFINITY;
     const pool = (preferred.length > 0 && rnd() < 0.82 ? preferred : regulars).filter((c) => {
-      const cur = counts.get(c.unit.id)?.count ?? 0;
+      const cur = unitCounts.get(c.unit.id) ?? 0;
       const unitCap = c.isUniqueLimit ? 1 : maxCopy;
       if (cur >= unitCap) return false;
       if (usedPop + c.pop > constraints.popCap) return false;
-      if (constraints.frame === 'budget' && usedCost + c.cost > constraints.maxBudget) return false;
+      if (constraints.frame === 'budget' && !c.wargearPool.some((v) => v.cost <= remBudget)) return false;
       return true;
     });
     if (pool.length === 0) break;
@@ -223,14 +368,58 @@ function fillArmy(
       pool.map((c) => Math.pow(c.wr, exponent)),
       rnd
     );
-    const prev = counts.get(picked.unit.id);
+    const wgVar = pickWargearForCandidate(picked, rnd, remBudget, exploreWargearProb);
+    if (!wgVar) break;
+
+    const sk = `${picked.unit.id}:${wgVar.wargearIdx}`;
+    const prev = slotCounts.get(sk);
     if (prev) prev.count += 1;
-    else counts.set(picked.unit.id, { unitId: picked.unit.id, wargearIdx: picked.wargearIdx, count: 1 });
+    else slotCounts.set(sk, { unitId: picked.unit.id, wargearIdx: wgVar.wargearIdx, count: 1 });
+    unitCounts.set(picked.unit.id, (unitCounts.get(picked.unit.id) ?? 0) + 1);
     usedPop += picked.pop;
-    usedCost += picked.cost;
+    usedCost += wgVar.cost;
   }
 
-  return normalizeArmySlots([...counts.values()]);
+  return normalizeArmySlots([...slotCounts.values()]);
+}
+
+function mutateSlotWargear(
+  copy: ArmySlot[],
+  byId: Map<string, CandidateUnit>,
+  rnd: () => number
+): boolean {
+  const mutableIndices: number[] = [];
+  for (let i = 0; i < copy.length; i++) {
+    const c = byId.get(copy[i].unitId);
+    if (c && c.wargearPool.length > 1) mutableIndices.push(i);
+  }
+  if (mutableIndices.length === 0) return false;
+
+  const slotIdx = mutableIndices[Math.floor(rnd() * mutableIndices.length)];
+  const slot = copy[slotIdx];
+  const c = byId.get(slot.unitId)!;
+  const curWg = slot.wargearIdx ?? c.wargearIdx;
+  const alternatives = c.wargearPool.filter((v) => v.wargearIdx !== curWg);
+  if (alternatives.length === 0) return false;
+
+  const nextWg =
+    rnd() < 0.35
+      ? alternatives[Math.floor(rnd() * alternatives.length)]
+      : pickWeighted(
+          alternatives,
+          alternatives.map((v) => Math.pow(v.wr, 2)),
+          rnd
+        );
+
+  // Possibilité de scinder un groupe multi-escouades (ex: 4× -> 2× loadout A + 2× loadout B)
+  if (slot.count >= 2 && rnd() < 0.25) {
+    const split = Math.max(1, Math.floor(slot.count / 2));
+    slot.count -= split;
+    copy.push({ unitId: slot.unitId, count: split, wargearIdx: nextWg.wargearIdx });
+  } else {
+    slot.wargearIdx = nextWg.wargearIdx;
+  }
+  return true;
 }
 
 function mutateArmy(
@@ -238,12 +427,27 @@ function mutateArmy(
   candidates: CandidateUnit[],
   constraints: ArmyConstraints,
   includeCommander: boolean,
+  useBestWargear: boolean,
   rnd: () => number
 ): ArmySlot[] {
   const copy = normalizeArmySlots(slots).map((s) => ({ ...s }));
   if (copy.length === 0) return fillArmy([], candidates, constraints, includeCommander, rnd, 3);
 
-  // Retire aléatoirement 1 à 2 emplacements ou réduit leurs effectifs pour libérer pop/budget
+  const byId = new Map(candidates.map((c) => [c.unit.id, c]));
+
+  // 1. Mutation dédiée d'équipement (~35% des mutations quand l'équipement est actif) :
+  //    fait évoluer directement le loadout des unités face aux armées adverses.
+  if (useBestWargear && rnd() < 0.35) {
+    const changed = mutateSlotWargear(copy, byId, rnd);
+    if (changed) {
+      // Un 2e slot peut aussi muter dans 30% des cas
+      if (rnd() < 0.3) mutateSlotWargear(copy, byId, rnd);
+      // Repasse par fillArmy pour garantir le respect strict du budget/pop et combler un éventuel reliquat
+      return fillArmy(copy, candidates, constraints, includeCommander, rnd, 2.5, undefined, 0.25);
+    }
+  }
+
+  // 2. Mutation d'unités : retire 1 à 2 emplacements ou réduit leurs effectifs pour libérer pop/budget
   const drops = 1 + (rnd() < 0.45 ? 1 : 0);
   for (let d = 0; d < drops && copy.length > 0; d++) {
     const idx = Math.floor(rnd() * copy.length);
@@ -254,8 +458,13 @@ function mutateArmy(
     }
   }
 
+  // Mutation combinée optionnelle d'un équipement survivant
+  if (useBestWargear && copy.length > 0 && rnd() < 0.35) {
+    mutateSlotWargear(copy, byId, rnd);
+  }
+
   const exponent = rnd() < 0.65 ? 3 : 1.5;
-  return fillArmy(copy, candidates, constraints, includeCommander, rnd, exponent);
+  return fillArmy(copy, candidates, constraints, includeCommander, rnd, exponent, undefined, 0.28);
 }
 
 function createSeedArmies(
@@ -277,20 +486,33 @@ function createSeedArmies(
     }
   };
 
-  // 1. Graine pure performance (exposant élevé)
-  add(fillArmy([], candidates, constraints, includeCommander, rnd, 4));
+  // 1. Graine pure performance (équipements optimaux pour le cadre pop/budget)
+  add(fillArmy([], candidates, constraints, includeCommander, rnd, 4, undefined, 0));
   // 2. Graine équilibrée combinée (frontline + tir)
-  const frontHalf = fillArmy([], candidates, { ...constraints, popCap: Math.floor(constraints.popCap * 0.5) as 200 | 180, maxBudget: constraints.frame === 'budget' ? constraints.maxBudget * 0.5 : Infinity }, includeCommander, rnd, 3, (c) => !c.isRanged);
-  add(fillArmy(frontHalf, candidates, constraints, includeCommander, rnd, 3, (c) => c.isRanged));
+  const frontHalf = fillArmy(
+    [],
+    candidates,
+    {
+      ...constraints,
+      popCap: Math.floor(constraints.popCap * 0.5) as 200 | 180,
+      maxBudget: constraints.frame === 'budget' ? constraints.maxBudget * 0.5 : Infinity,
+    },
+    includeCommander,
+    rnd,
+    3,
+    (c) => !c.isRanged,
+    0.15
+  );
+  add(fillArmy(frontHalf, candidates, constraints, includeCommander, rnd, 3, (c) => c.isRanged, 0.15));
   // 3. Fer de lance lourd / véhicules
-  add(fillArmy([], candidates, constraints, includeCommander, rnd, 3, (c) => c.isHeavy));
+  add(fillArmy([], candidates, constraints, includeCommander, rnd, 3, (c) => c.isHeavy, 0.25));
   // 4. Appui feu dominant
-  add(fillArmy([], candidates, constraints, includeCommander, rnd, 3, (c) => c.isRanged));
+  add(fillArmy([], candidates, constraints, includeCommander, rnd, 3, (c) => c.isRanged, 0.25));
   // 5. Assaut mêlée
-  add(fillArmy([], candidates, constraints, includeCommander, rnd, 3, (c) => !c.isRanged));
-  // 6. Graines exploratoires pondérées
+  add(fillArmy([], candidates, constraints, includeCommander, rnd, 3, (c) => !c.isRanged, 0.25));
+  // 6. Graines exploratoires pondérées (avec exploration d'équipements alternatifs)
   for (let i = 0; i < 4; i++) {
-    add(fillArmy([], candidates, constraints, includeCommander, rnd, 2));
+    add(fillArmy([], candidates, constraints, includeCommander, rnd, 2, undefined, 0.45));
   }
 
   return seeds;
@@ -318,7 +540,15 @@ export function runFactionCompOptimization(
   const pools = {} as Record<FactionId, Map<string, ArmySlot[]>>;
 
   for (const f of FACTION_ORDER) {
-    candsByFaction[f] = buildCandidates(units, f, summaries, bestVariantByUnit, settings, useBestWargear);
+    candsByFaction[f] = buildCandidates(
+      units,
+      f,
+      summaries,
+      bestVariantByUnit,
+      settings,
+      constraints,
+      useBestWargear
+    );
     pools[f] = new Map<string, ArmySlot[]>();
 
     // Repartir du snapshot précédent si fourni (pour "Approfondir la recherche")
@@ -374,7 +604,7 @@ export function runFactionCompOptimization(
       const currentTop = champions[f];
       for (const parent of currentTop) {
         for (let m = 0; m < 3; m++) {
-          const mut = mutateArmy(parent, candsByFaction[f], constraints, includeCommander, rnd);
+          const mut = mutateArmy(parent, candsByFaction[f], constraints, includeCommander, useBestWargear, rnd);
           if (mut.length > 0) pools[f].set(canonicalArmyKey(f, mut), mut);
         }
       }

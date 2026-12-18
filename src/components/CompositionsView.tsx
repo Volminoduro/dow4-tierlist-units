@@ -376,14 +376,21 @@ export function CompositionsView({
             <span>{lang === 'fr' ? '1 Commandant max' : 'Max 1 Commander'}</span>
           </label>
 
-          <label className="flex items-center gap-1.5 text-stone-300 cursor-pointer select-none">
+          <label
+            title={
+              lang === 'fr'
+                ? 'Sélectionne les équipements selon le cadre actif (puissance/pop en Limite de pop, rentabilité en Budget) et fait muter les équipements directement pendant les combats d’armées.'
+                : 'Selects wargear according to the active frame (power/pop in Pop Cap, cost-efficiency in Budget) and mutates loadouts directly during army battles.'
+            }
+            className="flex items-center gap-1.5 text-stone-300 cursor-pointer select-none"
+          >
             <input
               type="checkbox"
               checked={useBestWargear}
               onChange={(e) => setUseBestWargear(e.target.checked)}
               className="accent-[#D4A853]"
             />
-            <span>{lang === 'fr' ? 'Meilleur équipement' : 'Best Wargear'}</span>
+            <span>{lang === 'fr' ? 'Équipements optimisés' : 'Optimized Wargear'}</span>
           </label>
 
           <div className="flex items-center gap-2">
