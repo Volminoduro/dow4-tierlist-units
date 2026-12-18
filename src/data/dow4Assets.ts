@@ -340,6 +340,10 @@ export const UNIT_TYPE_SPRITES: Record<string, { sprite: string; label: string }
     "sprite": "u6",
     "label": "Energy blast"
   },
+  "knight-castellan": {
+    "sprite": "u9",
+    "label": "Heavy ranged"
+  },
   "lokhust-heavy-destroyer": {
     "sprite": "u6",
     "label": "Energy blast"

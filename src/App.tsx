@@ -553,8 +553,8 @@ export default function App() {
           </div>
           <p className="text-stone-400">
             {lang === 'fr'
-              ? 'Warhammer 40,000: Dawn of War IV · Tier List analytique & simulateur de duels (63 unités d’escarmouche).'
-              : 'Warhammer 40,000: Dawn of War IV · Analytical unit tier list & duel simulator (63 skirmish units).'}
+              ? 'Warhammer 40,000: Dawn of War IV · Tier List analytique & simulateur de duels (64 unités d’escarmouche).'
+              : 'Warhammer 40,000: Dawn of War IV · Analytical unit tier list & duel simulator (64 skirmish units).'}
           </p>
           <p>
             {lang === 'fr'

@@ -299,6 +299,7 @@ export const UNIT_NAME_FR: Record<string, string> = {
   'kastelan-robot-maniple': 'Manipule de Robots Kastelan',
   'kataphron-breachers': 'Briseurs Kataphron',
   'kataphron-destroyers': 'Destroyers Kataphron',
+  'knight-castellan': 'Chevalier Chambellan',
   'onager-dunecrawler': 'Onagre des Dunes',
   'sicarian-ruststalkers': 'Ruststalkers Sicarians',
   'skitarii-marshal': 'Maréchal Skitarii',

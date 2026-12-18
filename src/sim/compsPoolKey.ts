@@ -1,8 +1,8 @@
 import type { CompMetaSnapshot, RankedArmyComp } from './compOptimizer';
 import type { ArmyConstraints, SimSettings } from '../types/dow4';
 
-/** Version du format / simulateur pour invalider automatiquement les caches obsolètes (v7 : mutation d'équipements en combat d'armées + cadre pop/budget). */
-export const COMPS_POOL_VERSION = 7;
+/** Version du format / simulateur pour invalider automatiquement les caches obsolètes (v8 : ajout Chevalier Chambellan). */
+export const COMPS_POOL_VERSION = 8;
 
 export interface SerializedCompMetaSnapshot
   extends Omit<CompMetaSnapshot, 'constraints' | 'allComps'> {

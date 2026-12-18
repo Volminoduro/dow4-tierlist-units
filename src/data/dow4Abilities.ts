@@ -199,6 +199,36 @@ const INNATE_ABILITIES_BY_SLUG: Record<string, ActiveAbilitySpec[]> = {
       mults: { Infantry: 1, 'Heavy infantry': 1.5, Vehicle: 2.5, Monster: 2.5 },
     },
   ],
+  'knight-castellan': [
+    {
+      id: 'ab_castellan_supercharge_plasma',
+      nameFr: 'Surcharge Décimateur à Plasma',
+      nameEn: 'Supercharge Plasma Decimator',
+      source: 'innate',
+      cooldownSec: 25,
+      initialCooldownSec: 4,
+      durationSec: 0,
+      range: 65,
+      burstDmg: 400,
+      pen: 10,
+      splashRadius: 10,
+      hasBlast: true,
+    },
+    {
+      id: 'ab_castellan_shieldbreaker',
+      nameFr: 'Missiles Brise-Bouclier',
+      nameEn: 'Shieldbreaker Missiles',
+      source: 'innate',
+      cooldownSec: 90,
+      initialCooldownSec: 12,
+      durationSec: 0,
+      range: 150,
+      burstDmg: 900,
+      pen: 10,
+      splashRadius: 10,
+      hasBlast: true,
+    },
+  ],
 };
 
 /**
