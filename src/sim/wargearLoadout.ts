@@ -370,7 +370,29 @@ export function expandUnitWargearLoadouts(units: Dow4Unit[]): Dow4Unit[] {
       }
     }
 
-    // 2. Combinaisons Armement (plein-slots) + Effectif max (et Boss Nob si présent)
+    // 1b. Variantes mixtes multi-slots (ex. Méganobz 2× Kombi-Skorcha + 1× Kombi-Rokkit Launcha, Spectres Canoptek 2× Particle Caster + 1× Transdimensional Beamer)
+    const multiSlotWeapons = weaponIdxs.filter((wIdx) => (atomicWargear[wIdx].maxSlots ?? 1) > 1);
+    const mixedWeaponCombos: WargearComponentRef[][] = [];
+    if (multiSlotWeapons.length >= 2) {
+      for (let i = 0; i < multiSlotWeapons.length; i++) {
+        for (let j = i + 1; j < multiSlotWeapons.length; j++) {
+          const wA = multiSlotWeapons[i];
+          const wB = multiSlotWeapons[j];
+          const cap = Math.min(atomicWargear[wA].maxSlots ?? 1, atomicWargear[wB].maxSlots ?? 1);
+          for (let sA = 1; sA < cap; sA++) {
+            const sB = cap - sA;
+            const combo: WargearComponentRef[] = [
+              { idx: wA, slots: sA },
+              { idx: wB, slots: sB },
+            ];
+            mixedWeaponCombos.push(combo);
+            addCombo(combo);
+          }
+        }
+      }
+    }
+
+    // 2. Combinaisons Armement (plein-slots + mixtes) + Effectif max (et Boss Nob si présent)
     if (maxSquadSizeIdx >= 0) {
       for (const wIdx of weaponIdxs) {
         const maxS = atomicWargear[wIdx].maxSlots ?? 1;
@@ -386,6 +408,9 @@ export function expandUnitWargearLoadouts(units: Dow4Unit[]): Dow4Unit[] {
             { idx: maxSquadSizeIdx, slots: 1 },
           ]);
         }
+      }
+      for (const combo of mixedWeaponCombos) {
+        addCombo([...combo, { idx: maxSquadSizeIdx, slots: 1 }]);
       }
       // Boss Nob + Mobbin' Up II seul (sans arme spéciale)
       for (const lIdx of leaderIdxs) {

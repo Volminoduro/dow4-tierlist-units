@@ -219,6 +219,7 @@ export function UnitDetailDrawer({
     if (!hasSimulatableWargearStats(wg)) return;
 
     let nextRefs: WargearComponentRef[];
+    const isMixablePool = col.rule === 'exclusive' && col.maxSlots > 1 && col.items.length > 1;
     if (col.rule === 'pool') {
       // Pool commandant : cumulable
       if (forcedSlots !== undefined) {
@@ -228,6 +229,42 @@ export function UnitDetailDrawer({
         nextRefs = activeSelection.filter((r) => r.idx !== idx);
       } else {
         nextRefs = [...activeSelection, { idx, slots: maxS }];
+      }
+    } else if (isMixablePool) {
+      // Colonne d'armes par figurine multi-slots (ex. Méganobz 3 slots, Spectres Canoptek 3 slots) :
+      // on peut mixer plusieurs armes tant que la somme des slots <= col.maxSlots.
+      const othersOutsideCol = activeSelection.filter((r) => !colIdxSet.has(r.idx));
+      const otherInCol = activeSelection.filter((r) => colIdxSet.has(r.idx) && r.idx !== idx);
+      if (forcedSlots !== undefined) {
+        const target = Math.min(maxS, Math.max(0, forcedSlots));
+        if (target === 0) {
+          nextRefs = [...othersOutsideCol, ...otherInCol];
+        } else {
+          let remaining = col.maxSlots - target;
+          const trimmedOthers: WargearComponentRef[] = [];
+          for (const r of otherInCol) {
+            if (remaining <= 0) break;
+            const take = Math.min(r.slots, remaining);
+            if (take > 0) {
+              trimmedOthers.push({ idx: r.idx, slots: take });
+              remaining -= take;
+            }
+          }
+          nextRefs = [...othersOutsideCol, ...trimmedOthers, { idx, slots: target }];
+        }
+      } else if (currentSlots > 0) {
+        nextRefs = [...othersOutsideCol, ...otherInCol];
+      } else {
+        const usedByOthers = otherInCol.reduce((sum, r) => sum + r.slots, 0);
+        if (usedByOthers < col.maxSlots) {
+          nextRefs = [
+            ...othersOutsideCol,
+            ...otherInCol,
+            { idx, slots: Math.min(maxS, col.maxSlots - usedByOthers) },
+          ];
+        } else {
+          nextRefs = [...othersOutsideCol, { idx, slots: maxS }];
+        }
       }
     } else {
       // Colonne exclusive, chain ou independent : remplace uniquement l'élément de CETTE colonne,
@@ -247,6 +284,12 @@ export function UnitDetailDrawer({
   const ruleBadge = (col: WargearColumn) => {
     switch (col.rule) {
       case 'exclusive':
+        if (col.maxSlots > 1 && col.items.length > 1) {
+          return {
+            label: lang === 'fr' ? `${col.maxSlots} slots · mixables` : `${col.maxSlots} slots · mixable`,
+            cls: 'border-[#6E5C35] bg-[#221D11] text-[#E6D19A]',
+          };
+        }
         return {
           label:
             col.maxSlots > 1
@@ -935,11 +978,17 @@ export function UnitDetailDrawer({
                             {/* Mutual exclusivity OR progression connector between items in the same column */}
                             {itemPos > 0 && col.rule === 'exclusive' && (
                               <div className="flex items-center gap-1.5 my-1 px-1">
-                                <span className="h-px flex-1 bg-[#3A2220]" />
-                                <span className="font-mono-num text-[9px] font-bold uppercase text-[#B56A64]">
-                                  {lang === 'fr' ? 'ou' : 'or'}
+                                <span className={`h-px flex-1 ${col.maxSlots > 1 && col.items.length > 1 ? 'bg-[#3C3522]' : 'bg-[#3A2220]'}`} />
+                                <span className={`font-mono-num text-[9px] font-bold uppercase ${col.maxSlots > 1 && col.items.length > 1 ? 'text-[#C5AC6B]' : 'text-[#B56A64]'}`}>
+                                  {col.maxSlots > 1 && col.items.length > 1
+                                    ? lang === 'fr'
+                                      ? 'et / ou'
+                                      : 'and / or'
+                                    : lang === 'fr'
+                                      ? 'ou'
+                                      : 'or'}
                                 </span>
-                                <span className="h-px flex-1 bg-[#3A2220]" />
+                                <span className={`h-px flex-1 ${col.maxSlots > 1 && col.items.length > 1 ? 'bg-[#3C3522]' : 'bg-[#3A2220]'}`} />
                               </div>
                             )}
                             {itemPos > 0 && col.rule === 'chain' && (
