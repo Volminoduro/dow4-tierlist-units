@@ -10,6 +10,7 @@ import { TopBar, type AppTab } from './components/TopBar';
 import { UnitDetailDrawer } from './components/UnitDetailDrawer';
 import { matchesUnitSearch } from './data/dow4Metadata';
 import { DOW4_UNITS } from './data/dow4Units';
+import { useCompsOptimizer } from './hooks/useCompsOptimizer';
 import {
   DEFAULT_SETTINGS,
   type DuelComputationResult,
@@ -202,6 +203,14 @@ export default function App() {
   }, [settings]);
 
   const { summaries, displayVariants, bestVariantByUnit } = duelData;
+
+  const compsOptimizer = useCompsOptimizer(
+    DOW4_UNITS,
+    summaries,
+    bestVariantByUnit,
+    settings,
+    activeTab === 'comps'
+  );
 
   // Variantes filtrées pour la vue Tier List
   const filteredVariants = useMemo(() => {
@@ -402,8 +411,7 @@ export default function App() {
         onSelectTab={setActiveTab}
         lang={lang}
         onToggleLang={() => setLang((l) => (l === 'fr' ? 'en' : 'fr'))}
-        settings={settings}
-        isComputing={isComputingDuels}
+        compsOptimizer={compsOptimizer}
       />
 
       <main className="relative z-10 mx-auto w-full max-w-[1520px] flex-1 px-3 py-3.5 sm:px-5">
@@ -462,9 +470,8 @@ export default function App() {
           <CompositionsView
             lang={lang}
             units={DOW4_UNITS}
-            summaries={summaries}
-            bestVariantByUnit={bestVariantByUnit}
             settings={settings}
+            compsOptimizer={compsOptimizer}
             onUpdateSettings={updateSettings}
             onSelectVariant={handleToggleSelectVariant}
             onLaunchArmyBattle={handleLaunchArmyBattle}

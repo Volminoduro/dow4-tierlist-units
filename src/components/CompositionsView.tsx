@@ -1,60 +1,29 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Database, RefreshCw, RotateCcw, Search, Square, Swords, Trophy } from 'lucide-react';
 import { ARMOUR_TYPES, FACTIONS, FACTION_ORDER, getUnitName, labelArmour, matchesUnitSearch } from '../data/dow4Metadata';
 import { getFactionTechs } from '../data/dow4Techs';
 import { getWargearInfo } from '../data/dow4WargearMeta';
-import { DEFAULT_ARMY_FRAME } from '../sim/armySim';
 import {
-  type CompMetaSnapshot,
-  type RankedArmyComp,
-  runFactionCompOptimization,
-} from '../sim/compOptimizer';
-import {
-  clearLocalCompSnapshot,
-  getLoadedSharedPool,
-  getSharedSnapshot,
-  loadLocalCompSnapshot,
-  loadSharedCompsPool,
-  makeCompsPoolKey,
-  saveLocalCompSnapshot,
-} from '../sim/compsPool';
-import type { CompsPoolFile } from '../sim/compsPoolKey';
+  type CompsOptimizerController,
+  type DeepenMode,
+  formatLoopClock,
+} from '../hooks/useCompsOptimizer';
+import type { RankedArmyComp } from '../sim/compOptimizer';
 import { makeVariantId } from '../sim/dow4Sim';
 import type {
   ArmyComposition,
-  ArmyConstraints,
-  ArmyFrame,
   Dow4Unit,
   FactionId,
   Lang,
   SimSettings,
-  UnitDuelSummary,
 } from '../types/dow4';
 import { GameSprite, UnitPortrait } from './RoleIcon';
-
-type DeepenMode = 'once' | '30s' | '120s' | '300s' | 'infinite';
-
-const DEEPEN_DURATION_MS: Record<DeepenMode, number | null> = {
-  once: null,
-  '30s': 30_000,
-  '120s': 120_000,
-  '300s': 300_000,
-  infinite: null,
-};
-
-function formatClock(ms: number): string {
-  const totalSec = Math.max(0, Math.floor(ms / 1000));
-  const m = Math.floor(totalSec / 60);
-  const s = totalSec % 60;
-  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
-}
 
 interface CompositionsViewProps {
   lang: Lang;
   units: Dow4Unit[];
-  summaries: Record<string, UnitDuelSummary>;
-  bestVariantByUnit: Record<string, string>;
   settings: SimSettings;
+  compsOptimizer: CompsOptimizerController;
   onUpdateSettings: (patch: Partial<SimSettings>) => void;
   onSelectVariant: (variantId: string) => void;
   onLaunchArmyBattle: (compA: ArmyComposition, compB: ArmyComposition) => void;
@@ -67,309 +36,44 @@ function marginColor(margin: number): string {
   return `hsla(${hue}, 65%, 42%, ${alpha})`;
 }
 
-const COMPS_PREF_KEY = 'dow4_comps_prefs_v1';
-
-interface CompsPrefs {
-  frame: ArmyFrame;
-  budget: number;
-  includeCommander: boolean;
-  useBestWargear: boolean;
-}
-
-function loadCompsPrefs(defaultWargear: boolean): CompsPrefs {
-  try {
-    const raw = localStorage.getItem(COMPS_PREF_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      return {
-        frame: parsed.frame === 'budget' ? 'budget' : DEFAULT_ARMY_FRAME,
-        budget: typeof parsed.budget === 'number' ? parsed.budget : 4000,
-        includeCommander: typeof parsed.includeCommander === 'boolean' ? parsed.includeCommander : true,
-        useBestWargear: typeof parsed.useBestWargear === 'boolean' ? parsed.useBestWargear : defaultWargear,
-      };
-    }
-  } catch {
-    // ignore storage errors
-  }
-  return {
-    frame: DEFAULT_ARMY_FRAME,
-    budget: 4000,
-    includeCommander: true,
-    useBestWargear: defaultWargear,
-  };
-}
-
 export function CompositionsView({
   lang,
   units,
-  summaries,
-  bestVariantByUnit,
   settings,
+  compsOptimizer,
   onUpdateSettings,
   onSelectVariant,
   onLaunchArmyBattle,
 }: CompositionsViewProps) {
-  const initPrefs = useMemo(() => loadCompsPrefs(settings.wargearMode !== 'base'), []);
-  const [frame, setFrame] = useState<ArmyFrame>(initPrefs.frame);
-  const [budget, setBudget] = useState<number>(initPrefs.budget);
-  const [includeCommander, setIncludeCommander] = useState<boolean>(initPrefs.includeCommander);
-  const [useBestWargear, setUseBestWargear] = useState<boolean>(initPrefs.useBestWargear);
   const [factionFilters, setFactionFilters] = useState<Set<FactionId>>(new Set());
   const [unitQuery, setUnitQuery] = useState<string>('');
-  const [sharedPool, setSharedPool] = useState<CompsPoolFile | null>(() => getLoadedSharedPool());
-  const [sharedPoolReady, setSharedPoolReady] = useState<boolean>(() => getLoadedSharedPool() !== null);
-  const [snapshot, setSnapshot] = useState<CompMetaSnapshot | null>(null);
-  const [snapshotSource, setSnapshotSource] = useState<'shared' | 'local' | 'computed'>('shared');
-  const [sharedGeneratedAt, setSharedGeneratedAt] = useState<string | null>(null);
 
-  // Approfondissement local : ponctuel (+3 gén.), minuté (30s / 2m / 5m) ou boucle infinie
-  const [deepenMode, setDeepenMode] = useState<DeepenMode>('once');
-  const [deepenRunning, setDeepenRunning] = useState<boolean>(false);
-  const [loopAddedGens, setLoopAddedGens] = useState<number>(0);
-  const [loopElapsedMs, setLoopElapsedMs] = useState<number>(0);
-
-  const loopActiveRef = useRef<boolean>(false);
-  const loopRunIdRef = useRef<number>(0);
-  const loopTimerRef = useRef<number | null>(null);
-  const loopClockRef = useRef<number | null>(null);
-  const loopStartedAtRef = useRef<number>(0);
-  const latestSnapRef = useRef<CompMetaSnapshot | null>(null);
-
-  useEffect(() => {
-    latestSnapRef.current = snapshot;
-  }, [snapshot]);
-
-  const stopDeepenLoop = useCallback(() => {
-    loopActiveRef.current = false;
-    loopRunIdRef.current += 1;
-    if (loopTimerRef.current !== null) {
-      window.clearTimeout(loopTimerRef.current);
-      loopTimerRef.current = null;
-    }
-    if (loopClockRef.current !== null) {
-      window.clearInterval(loopClockRef.current);
-      loopClockRef.current = null;
-    }
-    setDeepenRunning(false);
-  }, []);
-
-  useEffect(() => () => stopDeepenLoop(), [stopDeepenLoop]);
-
-  useEffect(() => {
-    if (sharedPoolReady) return;
-    let cancelled = false;
-    loadSharedCompsPool().then((pool) => {
-      if (cancelled) return;
-      setSharedPool(pool);
-      setSharedPoolReady(true);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [sharedPoolReady]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(
-        COMPS_PREF_KEY,
-        JSON.stringify({ frame, budget, includeCommander, useBestWargear })
-      );
-    } catch {
-      // ignore storage errors
-    }
-  }, [frame, budget, includeCommander, useBestWargear]);
+  const {
+    frame,
+    setFrame,
+    budget,
+    setBudget,
+    includeCommander,
+    setIncludeCommander,
+    useBestWargear,
+    setUseBestWargear,
+    constraints,
+    hasSharedEntry,
+    snapshot,
+    snapshotSource,
+    sharedGeneratedAt,
+    deepenMode,
+    setDeepenMode,
+    deepenRunning,
+    loopAddedGens,
+    loopElapsedMs,
+    remainingMs,
+    startDeepen,
+    stopDeepen,
+    resetLocalPool,
+  } = compsOptimizer;
 
   const unitById = useMemo(() => Object.fromEntries(units.map((u) => [u.id, u])), [units]);
-
-  const constraints: ArmyConstraints = useMemo(
-    () => ({
-      frame,
-      maxBudget: frame === 'budget' ? budget : Number.POSITIVE_INFINITY,
-      popCap: settings.popCap,
-      maxCommanders: includeCommander ? 1 : 0,
-    }),
-    [frame, budget, settings.popCap, includeCommander]
-  );
-
-  const poolKey = useMemo(
-    () => makeCompsPoolKey(settings, constraints, includeCommander, useBestWargear),
-    [settings, constraints, includeCommander, useBestWargear]
-  );
-
-  const sharedEntry = useMemo(() => getSharedSnapshot(sharedPool, poolKey), [sharedPool, poolKey]);
-
-  // Interrompt toute boucle en cours si le scénario (poolKey) change
-  useEffect(() => {
-    stopDeepenLoop();
-  }, [poolKey, stopDeepenLoop]);
-
-  // Charge le snapshot : 1) sauvegarde locale approfondie, 2) pool partagé pré-calculé, 3) calcul local 2 gén.
-  useEffect(() => {
-    if (!sharedPoolReady) return;
-
-    const localSnap = loadLocalCompSnapshot(poolKey);
-    if (localSnap && localSnap.generationsRun >= (sharedEntry?.snapshot.generationsRun ?? 0)) {
-      setSnapshot(localSnap);
-      setSnapshotSource('local');
-      setSharedGeneratedAt(sharedEntry?.generatedAt ?? null);
-      return;
-    }
-
-    if (sharedEntry) {
-      setSnapshot(sharedEntry.snapshot);
-      setSnapshotSource('shared');
-      setSharedGeneratedAt(sharedEntry.generatedAt);
-      return;
-    }
-
-    const next = runFactionCompOptimization(
-      units,
-      summaries,
-      bestVariantByUnit,
-      settings,
-      {
-        constraints,
-        includeCommander,
-        useBestWargear,
-        generations: 2,
-      },
-      null
-    );
-    setSnapshot(next);
-    setSnapshotSource('computed');
-    setSharedGeneratedAt(null);
-  }, [
-    sharedPoolReady,
-    sharedEntry,
-    poolKey,
-    units,
-    summaries,
-    bestVariantByUnit,
-    settings,
-    constraints,
-    includeCommander,
-    useBestWargear,
-  ]);
-
-  const handleDeepenSearch = () => {
-    if (!latestSnapRef.current) return;
-
-    if (deepenMode === 'once') {
-      const next = runFactionCompOptimization(
-        units,
-        summaries,
-        bestVariantByUnit,
-        settings,
-        {
-          constraints,
-          includeCommander,
-          useBestWargear,
-          generations: 3,
-        },
-        latestSnapRef.current
-      );
-      saveLocalCompSnapshot(poolKey, next);
-      latestSnapRef.current = next;
-      setSnapshot(next);
-      setSnapshotSource('local');
-      return;
-    }
-
-    // Mode boucle continue (infinie ou minutée) non-bloquant, 1 génération par tick
-    stopDeepenLoop();
-    const runId = ++loopRunIdRef.current;
-    const durationMs = DEEPEN_DURATION_MS[deepenMode];
-    loopActiveRef.current = true;
-    loopStartedAtRef.current = Date.now();
-    setDeepenRunning(true);
-    setLoopAddedGens(0);
-    setLoopElapsedMs(0);
-
-    const activeKey = poolKey;
-    const activeConstraints = constraints;
-    const activeSettings = settings;
-    const activeIncludeCmd = includeCommander;
-    const activeBestWg = useBestWargear;
-
-    loopClockRef.current = window.setInterval(() => {
-      if (!loopActiveRef.current || loopRunIdRef.current !== runId) return;
-      const elapsed = Date.now() - loopStartedAtRef.current;
-      setLoopElapsedMs(elapsed);
-      if (durationMs !== null && elapsed >= durationMs) {
-        stopDeepenLoop();
-      }
-    }, 500);
-
-    const step = () => {
-      if (!loopActiveRef.current || loopRunIdRef.current !== runId) return;
-      const baseSnap = latestSnapRef.current;
-      if (!baseSnap) {
-        stopDeepenLoop();
-        return;
-      }
-
-      const next = runFactionCompOptimization(
-        units,
-        summaries,
-        bestVariantByUnit,
-        activeSettings,
-        {
-          constraints: activeConstraints,
-          includeCommander: activeIncludeCmd,
-          useBestWargear: activeBestWg,
-          generations: 1,
-        },
-        baseSnap
-      );
-
-      // Vérifie que la boucle n'a pas été arrêtée pendant le calcul
-      if (!loopActiveRef.current || loopRunIdRef.current !== runId) return;
-
-      saveLocalCompSnapshot(activeKey, next);
-      latestSnapRef.current = next;
-      setSnapshot(next);
-      setSnapshotSource('local');
-      setLoopAddedGens((g) => g + 1);
-
-      const elapsed = Date.now() - loopStartedAtRef.current;
-      setLoopElapsedMs(elapsed);
-
-      if (durationMs !== null && elapsed >= durationMs) {
-        stopDeepenLoop();
-        return;
-      }
-
-      loopTimerRef.current = window.setTimeout(step, 20);
-    };
-
-    loopTimerRef.current = window.setTimeout(step, 20);
-  };
-
-  const handleResetLocalPool = () => {
-    stopDeepenLoop();
-    clearLocalCompSnapshot(poolKey);
-    if (sharedEntry) {
-      setSnapshot(sharedEntry.snapshot);
-      setSnapshotSource('shared');
-      setSharedGeneratedAt(sharedEntry.generatedAt);
-      return;
-    }
-    const next = runFactionCompOptimization(
-      units,
-      summaries,
-      bestVariantByUnit,
-      settings,
-      {
-        constraints,
-        includeCommander,
-        useBestWargear,
-        generations: 2,
-      },
-      null
-    );
-    setSnapshot(next);
-    setSnapshotSource('computed');
-  };
 
   const toggleFactionFilter = (fid: FactionId) => {
     setFactionFilters((prev) => {
@@ -477,9 +181,6 @@ export function CompositionsView({
     onLaunchArmyBattle(compA, compB);
   };
 
-  const durationMs = DEEPEN_DURATION_MS[deepenMode];
-  const remainingMs = durationMs !== null ? Math.max(0, durationMs - loopElapsedMs) : null;
-
   return (
     <div className="space-y-5">
       {/* En-tête & Réglages de recherche */}
@@ -545,9 +246,9 @@ export function CompositionsView({
             {snapshotSource === 'local' && !deepenRunning && (
               <button
                 type="button"
-                onClick={handleResetLocalPool}
+                onClick={resetLocalPool}
                 title={
-                  sharedEntry
+                  hasSharedEntry
                     ? lang === 'fr'
                       ? 'Revenir au pool partagé'
                       : 'Revert to shared pool'
@@ -569,11 +270,11 @@ export function CompositionsView({
                 aria-label={lang === 'fr' ? 'Mode d’approfondissement' : 'Deepen mode'}
                 className="rounded-xs border border-[#3B3935] bg-[#0B0D12] px-2 py-1.5 text-[11px] font-mono-num text-[#E6D096] disabled:opacity-50"
               >
-                <option value="once">{lang === 'fr' ? '+3 gén.' : '+3 gen.'}</option>
+                <option value="infinite">{lang === 'fr' ? 'Boucle · ∞' : 'Loop · ∞'}</option>
                 <option value="30s">{lang === 'fr' ? 'Boucle · 30 s' : 'Loop · 30s'}</option>
                 <option value="120s">{lang === 'fr' ? 'Boucle · 2 min' : 'Loop · 2m'}</option>
                 <option value="300s">{lang === 'fr' ? 'Boucle · 5 min' : 'Loop · 5m'}</option>
-                <option value="infinite">{lang === 'fr' ? 'Boucle · ∞' : 'Loop · ∞'}</option>
+                <option value="once">{lang === 'fr' ? '+3 gén.' : '+3 gen.'}</option>
               </select>
 
               {deepenRunning ? (
@@ -584,13 +285,13 @@ export function CompositionsView({
                     <span className="text-stone-400">·</span>
                     <span>
                       {remainingMs !== null
-                        ? `${lang === 'fr' ? 'reste' : 'left'} ${formatClock(remainingMs)}`
-                        : formatClock(loopElapsedMs)}
+                        ? `${lang === 'fr' ? 'reste' : 'left'} ${formatLoopClock(remainingMs)}`
+                        : formatLoopClock(loopElapsedMs)}
                     </span>
                   </span>
                   <button
                     type="button"
-                    onClick={stopDeepenLoop}
+                    onClick={stopDeepen}
                     className="dow-chamfer-sm inline-flex items-center gap-1.5 bg-gradient-to-b from-[#D44A4A] to-[#982525] px-3 py-1.5 text-xs font-semibold text-white hover:brightness-110 transition-all cursor-pointer"
                   >
                     <Square className="w-3 h-3 fill-current" />
@@ -600,7 +301,7 @@ export function CompositionsView({
               ) : (
                 <button
                   type="button"
-                  onClick={handleDeepenSearch}
+                  onClick={startDeepen}
                   className="dow-chamfer-sm inline-flex items-center gap-1.5 bg-gradient-to-b from-[#DFB763] to-[#A67E32] px-3 py-1.5 text-xs font-semibold text-[#090B0E] hover:brightness-110 transition-all cursor-pointer"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />

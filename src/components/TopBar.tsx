@@ -1,7 +1,11 @@
-import { getVeterancySprite } from '../data/dow4Assets';
-import { FACTION_TECHS } from '../data/dow4Techs';
+import { Play, RefreshCw, Square } from 'lucide-react';
 import { COPY } from '../data/i18n';
-import type { Lang, SimSettings } from '../types/dow4';
+import {
+  type CompsOptimizerController,
+  type DeepenMode,
+  formatLoopClock,
+} from '../hooks/useCompsOptimizer';
+import type { Lang } from '../types/dow4';
 import { GameSprite } from './RoleIcon';
 
 export type AppTab = 'tierlist' | 'duellab' | 'comps' | 'battle' | 'method';
@@ -11,8 +15,7 @@ interface TopBarProps {
   onSelectTab: (tab: AppTab) => void;
   lang: Lang;
   onToggleLang: () => void;
-  settings: SimSettings;
-  isComputing?: boolean;
+  compsOptimizer: CompsOptimizerController;
 }
 
 export function TopBar({
@@ -20,8 +23,7 @@ export function TopBar({
   onSelectTab,
   lang,
   onToggleLang,
-  settings,
-  isComputing = false,
+  compsOptimizer,
 }: TopBarProps) {
   const c = COPY[lang];
   const tabs: Array<{ id: AppTab; label: string }> = [
@@ -32,17 +34,17 @@ export function TopBar({
     { id: 'method', label: c.navMethod },
   ];
 
-  const modeBadge =
-    lang === 'fr'
-      ? `PPCM · ${settings.popCap}${settings.includeReinforce ? ' · RF' : ''}`
-      : `LCM · ${settings.popCap}${settings.includeReinforce ? ' · RF' : ''}`;
-
-  const wgBadge =
-    settings.wargearMode === 'base'
-      ? c.wargearBase
-      : settings.wargearMode === 'best'
-        ? c.wargearBest
-        : c.wargearAll;
+  const {
+    deepenMode,
+    setDeepenMode,
+    deepenRunning,
+    loopAddedGens,
+    loopElapsedMs,
+    remainingMs,
+    snapshot,
+    startDeepen,
+    stopDeepen,
+  } = compsOptimizer;
 
   return (
     <header className="sticky top-0 z-30 border-b border-[#2D2C2A] bg-[#0C0C0D]/96 backdrop-blur-md shadow-[0_6px_22px_rgba(0,0,0,0.78)]">
@@ -92,50 +94,101 @@ export function TopBar({
           })}
         </nav>
 
-        {/* Zone 3: Live HUD Telemetry Readout + Language Switcher */}
+        {/* Zone 3: Contrôle réduit de génération en boucle (persistant entre les onglets) + Langue */}
         <div className="flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={() => onSelectTab('tierlist')}
+          <div
+            className={`hidden md:inline-flex items-center gap-1 rounded-xs border px-1.5 py-0.5 text-[11px] font-mono-num transition-colors ${
+              deepenRunning
+                ? 'border-[#C5AC6B]/70 bg-[#221D11]'
+                : 'border-[#2E2D2A] bg-[#141416]'
+            }`}
             title={
               lang === 'fr'
-                ? 'Paramètres actifs de simulation (cliquer pour ajuster dans Tier List)'
-                : 'Active simulation parameters (click to adjust in Tier List)'
+                ? 'Approfondissement Elo des compositions en boucle (persiste lors des changements d’onglet)'
+                : 'Background compositions Elo deepening loop (persists across tabs)'
             }
-            className="hidden lg:inline-flex items-center gap-1.5 dow-subpanel px-2 py-1 text-[11px] font-mono-num text-[#B5B1A8] hover:border-[#524E46] transition-colors cursor-pointer"
           >
-            <span
-              className={`w-1.5 h-1.5 rounded-full transition-colors ${
-                isComputing
-                  ? 'bg-[#E6B84C] shadow-[0_0_6px_#E6B84C] animate-pulse'
-                  : 'bg-[#39D98A] shadow-[0_0_5px_#39D98A]'
-              }`}
-            />
-            <span className="text-[#E6DEC8] font-semibold">{modeBadge}</span>
-            <span className="text-[#4B4944]">·</span>
-            <span>WG: {wgBadge}</span>
-            {settings.veterancyLevel > 0 && (
+            {deepenRunning ? (
               <>
-                <span className="text-[#4B4944]">·</span>
-                <span className="inline-flex items-center gap-1 text-[#E6DEC8] font-semibold">
-                  {getVeterancySprite(settings.veterancyLevel) && (
-                    <GameSprite spriteId={getVeterancySprite(settings.veterancyLevel)!} className="w-3 h-3" />
-                  )}
-                  <span>XP {settings.veterancyLevel}</span>
-                </span>
+                <button
+                  type="button"
+                  onClick={() => onSelectTab('comps')}
+                  title={
+                    lang === 'fr'
+                      ? 'Voir le classement Elo des compositions en direct'
+                      : 'View live compositions Elo leaderboard'
+                  }
+                  className="inline-flex items-center gap-1.5 px-1 text-[#F0CA73] hover:text-[#FFF0C2] cursor-pointer"
+                >
+                  <RefreshCw className="w-3 h-3 animate-spin shrink-0" />
+                  <span className="font-semibold">+{loopAddedGens}</span>
+                  <span className="text-stone-500">·</span>
+                  <span className="text-[#E6DEC8]">
+                    {remainingMs !== null ? formatLoopClock(remainingMs) : formatLoopClock(loopElapsedMs)}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={stopDeepen}
+                  title={lang === 'fr' ? 'Arrêter la boucle' : 'Stop loop'}
+                  className="inline-flex items-center gap-1 rounded-xs bg-gradient-to-b from-[#D44A4A] to-[#982525] px-1.5 py-0.5 text-[10px] font-semibold text-white hover:brightness-110 cursor-pointer"
+                >
+                  <Square className="w-2.5 h-2.5 fill-current" />
+                  <span className="hidden xl:inline">{lang === 'fr' ? 'Stop' : 'Stop'}</span>
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={() => onSelectTab('comps')}
+                  title={
+                    snapshot
+                      ? lang === 'fr'
+                        ? `${snapshot.generationsRun} générations calculées — ouvrir Compositions`
+                        : `${snapshot.generationsRun} generations computed — open Compositions`
+                      : lang === 'fr'
+                        ? 'Ouvrir Compositions'
+                        : 'Open Compositions'
+                  }
+                  className="px-1 text-[10px] font-semibold uppercase tracking-wider text-stone-400 hover:text-[#F0CA73] cursor-pointer"
+                >
+                  {snapshot ? `${snapshot.generationsRun}g` : 'Elo'}
+                </button>
+                <select
+                  value={deepenMode}
+                  onChange={(e) => setDeepenMode(e.target.value as DeepenMode)}
+                  aria-label={lang === 'fr' ? 'Durée de la boucle Elo' : 'Elo loop duration'}
+                  className="rounded-xs border border-[#32302C] bg-[#0B0C0F] px-1 py-0.5 text-[10.5px] font-mono-num text-[#E6D096] focus:outline-none"
+                >
+                  <option value="infinite">∞</option>
+                  <option value="30s">30s</option>
+                  <option value="120s">2m</option>
+                  <option value="300s">5m</option>
+                  <option value="once">+3g</option>
+                </select>
+                <button
+                  type="button"
+                  onClick={startDeepen}
+                  title={
+                    deepenMode === 'once'
+                      ? lang === 'fr'
+                        ? 'Approfondir (+3 générations)'
+                        : 'Deepen (+3 generations)'
+                      : lang === 'fr'
+                        ? 'Lancer la génération en boucle en arrière-plan'
+                        : 'Start background loop generation'
+                  }
+                  className="inline-flex items-center gap-1 rounded-xs bg-gradient-to-b from-[#DFB763] to-[#A67E32] px-1.5 py-0.5 text-[10.5px] font-semibold text-[#090B0E] hover:brightness-110 cursor-pointer"
+                >
+                  <Play className="w-2.5 h-2.5 fill-current" />
+                  <span className="hidden xl:inline">
+                    {deepenMode === 'once' ? '+3g' : lang === 'fr' ? 'Boucle' : 'Loop'}
+                  </span>
+                </button>
               </>
             )}
-            {settings.useFactionTechs && (
-              <>
-                <span className="text-[#4B4944]">·</span>
-                <span className="text-[#39D98A] font-semibold">
-                  {(settings.disabledTechIds?.length ?? 0) === 0
-                    ? 'TECHS MAX'
-                    : `TECHS ${FACTION_TECHS.length - settings.disabledTechIds.length}/${FACTION_TECHS.length}`}
-                </span>
-              </>
-            )}
-          </button>
+          </div>
 
           <button
             type="button"
