@@ -147,6 +147,53 @@ export interface EffectiveUnitProfile {
   techMods: ResolvedTechMods;
 }
 
+const ADMECH_UNIT_NETWORK_LEVEL: Record<string, number> = {
+  'corpuscarii-electro-priests': 4,
+  'ironstrider-ballistarius': 5,
+  'kastelan-robot-maniple': 5,
+  'onager-dunecrawler': 5,
+  'skorpius-disintegrator': 7,
+  'knight-castellan': 9,
+};
+
+const ADMECH_ARMOURY_UNITS = new Set(['onager-dunecrawler', 'skorpius-disintegrator']);
+
+/**
+ * Retourne le niveau de Réseau Noosphère minimum requis et le multiplicateur de coût associé
+ * pour une unité Adeptus Mechanicus et son équipement actif :
+ * - Forgeshrine / Altar / Cult / Drop Keep : -5 % par niveau de réseau (-20 % à IV, -25 % à V, -30 % à VI, -45 % à IX)
+ * - War Cohort Armoury (Onager / Skorpius) : -5 % par niveau à partir du niveau 4 (-5 % à V, -15 % à VII)
+ */
+export function getAdMechNoosphereCostInfo(
+  u: Dow4Unit,
+  s: Pick<SimSettings, 'useFactionPassives'>,
+  wargearIdx = -1
+): { networkLevel: number; costMult: number } {
+  if (!s.useFactionPassives || u.faction !== 'adeptus-mechanicus') {
+    return { networkLevel: 0, costMult: 1 };
+  }
+
+  let level = ADMECH_UNIT_NETWORK_LEVEL[u.slug] ?? 0;
+  const wg = wargearIdx >= 0 && wargearIdx < u.wargear.length ? u.wargear[wargearIdx] : null;
+  if (wg) {
+    const wgName = wg.name.toLowerCase();
+    if (wgName.includes('force augmentation ii')) {
+      level = Math.max(level, 6);
+    } else if (wgName.includes('force augmentation i')) {
+      level = Math.max(level, u.slug === 'kastelan-robot-maniple' ? 6 : 4);
+    }
+    if (wgName.includes('plasma caliver') || wgName.includes('transuranic arquebus')) {
+      level = Math.max(level, 4);
+    }
+  }
+
+  if (level <= 0) return { networkLevel: 0, costMult: 1 };
+
+  const effectiveSteps = ADMECH_ARMOURY_UNITS.has(u.slug) ? Math.max(0, level - 4) : level;
+  const discount = Math.min(0.7, effectiveSteps * 0.05);
+  return { networkLevel: level, costMult: Math.max(0.3, 1 - discount) };
+}
+
 export function getEffectiveUnitProfile(
   u: Dow4Unit,
   s: SimSettings,
@@ -192,9 +239,11 @@ export function getEffectiveUnitProfile(
   rangedDps *= combinedMods.rangedDpsMult;
   meleeDps *= combinedMods.meleeDpsMult;
 
-  const baseReq = Math.round(u.req * tech.costMult);
-  const basePow = Math.round(u.pow * tech.costMult);
-  const baseDom = Math.round(u.dom * tech.costMult);
+  const noosphere = getAdMechNoosphereCostInfo(u, s, wargearIdx);
+  const unitCostMult = tech.costMult * noosphere.costMult;
+  const baseReq = Math.round(u.req * unitCostMult);
+  const basePow = Math.round(u.pow * unitCostMult);
+  const baseDom = Math.round(u.dom * unitCostMult);
 
   return {
     models,
@@ -234,17 +283,20 @@ export function buildUnitVariant(u: Dow4Unit, s: SimSettings, wargearIdx = -1): 
 export function computeBaseCost(u: Dow4Unit, s: SimSettings, wargearIdx = -1): number {
   const wg = wargearIdx >= 0 && wargearIdx < u.wargear.length ? u.wargear[wargearIdx] : null;
   const tech = getUnitTechMods(u, s);
-  const req = Math.round(u.req * tech.costMult) + (wg ? wg.req : 0);
-  const pow = Math.round(u.pow * tech.costMult) + (wg ? wg.pow : 0);
-  const dom = Math.round(u.dom * tech.costMult) + (wg ? wg.dom : 0);
+  const noosphere = getAdMechNoosphereCostInfo(u, s, wargearIdx);
+  const unitCostMult = tech.costMult * noosphere.costMult;
+  const req = Math.round(u.req * unitCostMult) + (wg ? wg.req : 0);
+  const pow = Math.round(u.pow * unitCostMult) + (wg ? wg.pow : 0);
+  const dom = Math.round(u.dom * unitCostMult) + (wg ? wg.dom : 0);
   return req + pow * s.powerWeight + dom * s.dominionWeight;
 }
 
-export function computeReinforceModelCost(u: Dow4Unit, s: SimSettings): number {
+export function computeReinforceModelCost(u: Dow4Unit, s: SimSettings, wargearIdx = -1): number {
   if (u.reinforceCost <= 0) return 0;
+  const noosphere = getAdMechNoosphereCostInfo(u, s, wargearIdx);
   if (u.reinforceRes === 'Dominion') return u.reinforceCost * s.dominionWeight;
-  if (u.reinforceRes === 'Power') return u.reinforceCost * s.powerWeight;
-  return u.reinforceCost;
+  if (u.reinforceRes === 'Power') return u.reinforceCost * noosphere.costMult * s.powerWeight;
+  return u.reinforceCost * noosphere.costMult;
 }
 
 export function computeEffectiveCost(u: Dow4Unit, s: SimSettings, wargearIdx = -1): number {
@@ -831,11 +883,11 @@ export function simulateDuel(
   const isCostCompared = plan.method === 'cost-lcm' || plan.method === 'cost-approx';
   const rfModelCostA =
     s.includeReinforce && effA.models > 1 && a.reinforceCost > 0 && a.reinforceTime > 0
-      ? computeReinforceModelCost(a, s)
+      ? computeReinforceModelCost(a, s, wgIdxA)
       : 0;
   const rfModelCostB =
     s.includeReinforce && effB.models > 1 && b.reinforceCost > 0 && b.reinforceTime > 0
-      ? computeReinforceModelCost(b, s)
+      ? computeReinforceModelCost(b, s, wgIdxB)
       : 0;
   const maxRfPopA = Math.max(1, Math.round((effA.models - 1) * plan.countA));
   const maxRfPopB = Math.max(1, Math.round((effB.models - 1) * plan.countB));

@@ -23,6 +23,7 @@ import {
   computeBaseCost,
   computeEffectiveCost,
   computeEffectiveHp,
+  getAdMechNoosphereCostInfo,
   getEffectiveUnitProfile,
   hasSimulatableWargearStats,
   isCommander,
@@ -570,12 +571,28 @@ export function UnitDetailDrawer({
             {(() => {
               const eqCost = sum?.effectiveCost ?? baseCost;
               const showParenEq = eff.dom > 0 || eff.pow > 0 || eqCost !== eff.req;
+              const noosphere = getAdMechNoosphereCostInfo(unit, settings, evalWargearIdx);
+              const nooPct = Math.round((1 - noosphere.costMult) * 100);
               return (
                 <div
                   className="flex items-center justify-between gap-3 py-2"
                   title={`${c.effectiveCost} : ${eqCost} ${lang === 'fr' ? 'Réq. éq.' : 'eq. Req'}`}
                 >
-                  <span className="text-[#9E9A92]">{c.productionCost}</span>
+                  <span className="inline-flex items-center gap-1.5 text-[#9E9A92]">
+                    <span>{c.productionCost}</span>
+                    {nooPct > 0 && (
+                      <span
+                        title={
+                          lang === 'fr'
+                            ? `Réseau Noosphère niv. ${noosphere.networkLevel} requis : −${nooPct} % sur le coût de l’unité`
+                            : `Noosphere Network Lv. ${noosphere.networkLevel} required: -${nooPct}% unit cost`
+                        }
+                        className="rounded-xs border border-[#783028] bg-[#241210] px-1 py-0.5 font-mono-num text-[9.5px] text-[#E69A90]"
+                      >
+                        Noo {noosphere.networkLevel} · −{nooPct}%
+                      </span>
+                    )}
+                  </span>
                   <span className="inline-flex flex-wrap items-center justify-end gap-2 font-mono-num text-[#ECE7DC] text-right">
                     {eff.dom > 0 ? (
                       <span className="inline-flex items-center gap-1">
