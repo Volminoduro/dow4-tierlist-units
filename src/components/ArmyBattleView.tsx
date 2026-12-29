@@ -1017,6 +1017,13 @@ export function ArmyBattleView({
                   {Math.round((battle.survivingCostA / Math.max(1, battle.initialCostA)) * 100)}% vs B:{' '}
                   {Math.round((battle.survivingCostB / Math.max(1, battle.initialCostB)) * 100)}%
                 </p>
+                {settings.includeReinforce && (
+                  <p className="text-xs text-stone-400 font-mono-num">
+                    {lang === 'fr' ? 'Coût des renforts' : 'Reinforcement cost'} A: {battle.reinforceCostA.toLocaleString()} · B:{' '}
+                    {battle.reinforceCostB.toLocaleString()}{' '}
+                    {lang === 'fr' ? '(éq. Réq., hors marge nette)' : '(Req. eq., not in net margin)'}
+                  </p>
+                )}
               </div>
             </div>
 
@@ -1207,6 +1214,9 @@ export function ArmyBattleView({
                           <span className="font-mono-num text-[10px] text-stone-400 shrink-0 text-right">
                             {rep.damageDealt.toLocaleString()} {lang === 'fr' ? 'dég.' : 'dmg'}
                             {rep.abilityCasts ? ` · ⚡${rep.abilityCasts}` : ''}
+                            {rep.reinforcedModels
+                              ? ` · +${rep.reinforcedModels} ${lang === 'fr' ? 'fig. renforcées' : 'reinforced models'}`
+                              : ''}
                           </span>
                         </div>
                       </div>

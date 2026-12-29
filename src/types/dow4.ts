@@ -373,6 +373,8 @@ export interface ArmyBattleSlotReport {
   eliminatedAt: number | null;
   veterancyLevel?: number;
   appliedTechIds?: string[];
+  /** Figurines remplacées par renforcement payant pendant la bataille */
+  reinforcedModels?: number;
 }
 
 export interface ArmyBattleResult {
@@ -383,6 +385,9 @@ export interface ArmyBattleResult {
   initialCostB: number;
   survivingCostA: number;
   survivingCostB: number;
+  /** Coût cumulé des renforcements en combat (non inclus dans initialCost) */
+  reinforceCostA: number;
+  reinforceCostB: number;
   slotsA: ArmyBattleSlotReport[];
   slotsB: ArmyBattleSlotReport[];
   trace: ArmyBattleTracePoint[];

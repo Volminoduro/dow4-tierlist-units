@@ -1,8 +1,8 @@
 import type { CompMetaSnapshot, RankedArmyComp } from './compOptimizer';
 import type { ArmyConstraints, SimSettings } from '../types/dow4';
 
-/** Version du format / simulateur pour invalider automatiquement les caches obsolètes (v9 : réduction Réseau Noosphère AdMech). */
-export const COMPS_POOL_VERSION = 9;
+/** Version du format / simulateur pour invalider automatiquement les caches obsolètes (v10 : résolution simultanée des deux camps et couvert à l’arrêt en combat d’armées). */
+export const COMPS_POOL_VERSION = 10;
 
 export interface SerializedCompMetaSnapshot
   extends Omit<CompMetaSnapshot, 'constraints' | 'allComps'> {
