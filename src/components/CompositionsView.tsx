@@ -41,10 +41,10 @@ type CompSortMode = 'elo' | 'budgetEff';
 /**
  * Elo ajusté au coût de l'armée (référence 4 000 Réq. éq., exposant doux 0,25) :
  * valorise les compos performantes à coût maîtrisé sans laisser une compo faible bon marché
- * dépasser une compo championne.
+ * dépasser une compo championne. Coût = production + renforts moyens par bataille.
  */
 function computeBudgetElo(comp: RankedArmyComp): number {
-  const cost = Math.max(500, comp.totalCost);
+  const cost = Math.max(500, comp.totalCost + comp.avgReinforceCost);
   return Math.round(comp.elo / Math.pow(cost / 4000, 0.25));
 }
 
@@ -512,8 +512,8 @@ export function CompositionsView({
                 onClick={() => setSortBy('budgetEff')}
                 title={
                   lang === 'fr'
-                    ? 'Elo ajusté au coût de l’armée : Elo / (coût / 4 000)^0,25. Met en avant les compos fortes à coût contenu (approx. pour les Nécrons via Dominion ↔ Réq.).'
-                    : 'Cost-adjusted Elo: Elo / (cost / 4,000)^0.25. Highlights strong lean armies (approx. for Necrons via Dominion ↔ Req).'
+                    ? 'Elo ajusté au coût de l’armée : Elo / (coût / 4 000)^0,25, coût = production + renforts moyens par bataille si le renforcement est activé. Met en avant les compos fortes à coût contenu (approx. pour les Nécrons via Dominion ↔ Réq.).'
+                    : 'Cost-adjusted Elo: Elo / (cost / 4,000)^0.25, cost = production + average reinforcements per battle when reinforcing is enabled. Highlights strong lean armies (approx. for Necrons via Dominion ↔ Req).'
                 }
                 className={`px-2 py-1 rounded-sm text-[11px] font-medium cursor-pointer ${
                   sortBy === 'budgetEff'
@@ -599,8 +599,8 @@ export function CompositionsView({
                       <span
                         title={
                           lang === 'fr'
-                            ? `Indice d’efficacité budgétaire : Elo / (coût / 4 000)^0,25${isNecron ? ' — approximatif pour les Nécrons (taux Dominion ↔ Réq.)' : ''}`
-                            : `Budget efficiency index: Elo / (cost / 4,000)^0.25${isNecron ? ' — approximate for Necrons (Dominion ↔ Req rate)' : ''}`
+                            ? `Indice d’efficacité budgétaire : Elo / (coût / 4 000)^0,25, coût = production + renforts moyens par bataille si le renforcement est activé${isNecron ? ' — approximatif pour les Nécrons (taux Dominion ↔ Réq.)' : ''}`
+                            : `Budget efficiency index: Elo / (cost / 4,000)^0.25, cost = production + average reinforcements per battle when reinforcing is enabled${isNecron ? ' — approximate for Necrons (Dominion ↔ Req rate)' : ''}`
                         }
                         className={`font-mono-num rounded-xs border px-1.5 py-0.5 ${
                           sortBy === 'budgetEff'
@@ -626,6 +626,8 @@ export function CompositionsView({
                       <span className="font-mono-num text-stone-400">
                         {isNecron ? '≈' : ''}
                         {comp.totalCost.toLocaleString()} {lang === 'fr' ? 'Réq. éq.' : 'eq. Req'}
+                        {comp.avgReinforceCost > 0 &&
+                          ` + ${comp.avgReinforceCost.toLocaleString()} ${lang === 'fr' ? 'renforts' : 'reinf.'}`}
                       </span>
                     </div>
 
