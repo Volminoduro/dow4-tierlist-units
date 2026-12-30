@@ -1,8 +1,8 @@
 import type { CompMetaSnapshot, RankedArmyComp } from './compOptimizer';
 import type { ArmyConstraints, SimSettings } from '../types/dow4';
 
-/** Version du format / simulateur pour invalider automatiquement les caches obsolètes (v10 : résolution simultanée des deux camps et couvert à l’arrêt en combat d’armées). */
-export const COMPS_POOL_VERSION = 10;
+/** Version du format / simulateur pour invalider automatiquement les caches obsolètes (v11 : coût moyen des renforts `avgReinforceCost` sur chaque composition). */
+export const COMPS_POOL_VERSION = 11;
 
 export interface SerializedCompMetaSnapshot
   extends Omit<CompMetaSnapshot, 'constraints' | 'allComps'> {

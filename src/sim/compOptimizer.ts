@@ -46,6 +46,8 @@ export interface RankedArmyComp {
   winRate: number;
   avgMargin: number;
   totalCost: number;
+  /** Coût moyen des renforts par bataille du tournoi final (Réq. éq.), 0 sans renforcement en combat */
+  avgReinforceCost: number;
   totalPop: number;
   commanderCount: number;
   squadCount: number;
@@ -568,10 +570,10 @@ export function runFactionCompOptimization(
     }
   }
 
-  const battleCache = new Map<string, number>();
+  const battleCache = new Map<string, { margin: number; rfA: number; rfB: number }>();
   let totalBattlesSimulated = previousSnapshot?.totalBattlesSimulated ?? 0;
 
-  const evalPair = (fA: FactionId, slotsA: ArmySlot[], fB: FactionId, slotsB: ArmySlot[]): number => {
+  const evalPair = (fA: FactionId, slotsA: ArmySlot[], fB: FactionId, slotsB: ArmySlot[]) => {
     const kA = canonicalArmyKey(fA, slotsA);
     const kB = canonicalArmyKey(fB, slotsB);
     const forward = `${kA}>>${kB}`;
@@ -586,9 +588,10 @@ export function runFactionCompOptimization(
       { recordTrace: false }
     );
     totalBattlesSimulated += 1;
-    battleCache.set(forward, res.margin);
-    battleCache.set(`${kB}>>${kA}`, -res.margin);
-    return res.margin;
+    const entry = { margin: res.margin, rfA: res.reinforceCostA, rfB: res.reinforceCostB };
+    battleCache.set(forward, entry);
+    battleCache.set(`${kB}>>${kA}`, { margin: -res.margin, rfA: entry.rfB, rfB: entry.rfA });
+    return entry;
   };
 
   // Initial champions (premier seed de chaque faction)
@@ -617,7 +620,7 @@ export function runFactionCompOptimization(
         for (const oppF of FACTION_ORDER) {
           if (oppF === f) continue;
           for (const oppSlots of champions[oppF]) {
-            const m = evalPair(f, slots, oppF, oppSlots);
+            const m = evalPair(f, slots, oppF, oppSlots).margin;
             const win = m > 0.01 ? 1 : m < -0.01 ? 0 : 0.5;
             sum += win + m * 0.25;
             cnt += 1;
@@ -644,6 +647,7 @@ export function runFactionCompOptimization(
     wins: number;
     games: number;
     marginSum: number;
+    reinforceSum: number;
     vsFactionSum: Partial<Record<FactionId, number>>;
     vsFactionCnt: Partial<Record<FactionId, number>>;
   }
@@ -661,6 +665,7 @@ export function runFactionCompOptimization(
         wins: 0,
         games: 0,
         marginSum: 0,
+        reinforceSum: 0,
         vsFactionSum: {},
         vsFactionCnt: {},
       });
@@ -672,12 +677,14 @@ export function runFactionCompOptimization(
   for (let i = 0; i < finalEntries.length; i++) {
     for (let j = i + 1; j < finalEntries.length; j++) {
       if (finalEntries[i].faction === finalEntries[j].faction) continue;
-      const m = evalPair(
+      const { margin: m, rfA, rfB } = evalPair(
         finalEntries[i].faction,
         finalEntries[i].slots,
         finalEntries[j].faction,
         finalEntries[j].slots
       );
+      finalEntries[i].reinforceSum += rfA;
+      finalEntries[j].reinforceSum += rfB;
       pairMargins.push({ i, j, margin: m });
 
       const fI = finalEntries[i].faction;
@@ -733,6 +740,7 @@ export function runFactionCompOptimization(
         winRate: e.games > 0 ? Math.round((e.wins / e.games) * 1000) / 1000 : 0,
         avgMargin: e.games > 0 ? Math.round((e.marginSum / e.games) * 1000) / 1000 : 0,
         totalCost: val.totalCost,
+        avgReinforceCost: e.games > 0 ? Math.round(e.reinforceSum / e.games) : 0,
         totalPop: val.totalPop,
         commanderCount: val.commanderCount,
         squadCount: val.squadCount,
@@ -809,7 +817,7 @@ export function runFactionCompOptimization(
         const cA = champByFaction[fA];
         const cB = champByFaction[fB];
         factionMatrix[fA][fB] =
-          cA && cB ? Math.round(evalPair(fA, cA.slots, fB, cB.slots) * 1000) / 1000 : 0;
+          cA && cB ? Math.round(evalPair(fA, cA.slots, fB, cB.slots).margin * 1000) / 1000 : 0;
       }
     }
   }
