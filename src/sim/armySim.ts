@@ -9,6 +9,7 @@ import {
   computeAbilityBurstDamage,
   computeEffectiveCost,
   computeEffectiveHp,
+  computeReinforceModelCost,
   getEffectiveUnitProfile,
   isCommander,
   isUniqueLimitedUnit,
@@ -300,6 +301,10 @@ interface SimFormation {
   effModels: number;
   initModels: number;
   isBackline: boolean;
+  /** Camp : -1 pour A (à gauche), 1 pour B (à droite) */
+  side: -1 | 1;
+  /** Vrai si la formation s'est déplacée pendant le pas courant (pas de couvert en mouvement) */
+  moving: boolean;
   /** Position sur l'axe 1D du champ de bataille (Camp A part à -dist/2, Camp B à +dist/2) */
   pos: number;
   regenTimer: number;
@@ -320,6 +325,12 @@ interface SimFormation {
   regenHpSec: number;
   techMods: ResolvedTechMods;
   veterancyLevel: number;
+  /** Coût d'une figurine renforcée (0 si renforcement désactivé ou indisponible) */
+  rfModelCost: number;
+  /** Nombre maximal de figurines renforcées sur la bataille */
+  maxReinforced: number;
+  rfTimer: number;
+  reinforced: number;
 }
 
 function buildFormations(
@@ -359,6 +370,8 @@ function buildFormations(
       effModels: eff.models,
       initModels: Math.max(1, eff.models * slot.count),
       isBackline,
+      side: sideSign,
+      moving: false,
       // Les tireurs démarrent légèrement en retrait de la ligne de front
       pos: sideSign * (halfDist + (isBackline ? 12 : 0)),
       regenTimer: 0,
@@ -379,6 +392,13 @@ function buildFormations(
       regenHpSec: eff.regenHpSec,
       techMods: eff.techMods,
       veterancyLevel: effectiveVet,
+      rfModelCost:
+        slotSettings.includeReinforce && eff.models > 1 && u.reinforceCost > 0 && u.reinforceTime > 0
+          ? computeReinforceModelCost(u, slotSettings, validWgIdx)
+          : 0,
+      maxReinforced: Math.max(1, Math.round((eff.models - 1) * slot.count)),
+      rfTimer: 0,
+      reinforced: 0,
     });
   }
   return out;
@@ -423,6 +443,59 @@ function pickTarget(attacker: SimFormation, enemies: SimFormation[]): SimFormati
   }
 
   return bestTarget;
+}
+
+/** Ordre d'une formation pour un pas de simulation : cible, déplacement et capacités déclenchées. */
+interface FormationOrder {
+  atk: SimFormation;
+  target: SimFormation;
+  allies: SimFormation[];
+  foes: SimFormation[];
+  move: number;
+  leap: boolean;
+  kiteDist: number;
+  nextPos: number;
+  heal: number;
+  bursts: ActiveAbilitySpec[];
+  debuffs: ActiveAbilitySpec[];
+}
+
+function planOrders(allies: SimFormation[], foes: SimFormation[]): FormationOrder[] {
+  const out: FormationOrder[] = [];
+  for (const atk of allies) {
+    const target = pickTarget(atk, foes);
+    if (!target) continue;
+    out.push({
+      atk,
+      target,
+      allies,
+      foes,
+      move: 0,
+      leap: false,
+      kiteDist: 0,
+      nextPos: atk.pos,
+      heal: 0,
+      bursts: [],
+      debuffs: [],
+    });
+  }
+  return out;
+}
+
+/** Sens (±1) de `f` vers `target` ; à position égale, chaque camp regarde vers le camp adverse. */
+function directionTo(f: SimFormation, target: SimFormation): number {
+  if (target.pos === f.pos) return -f.side;
+  return target.pos > f.pos ? 1 : -1;
+}
+
+/** Déplacement signé d'une formation vers sa cible pendant un pas de temps (0 si à bonne distance). */
+function computeAdvance(atk: SimFormation, target: SimFormation, dt: number): number {
+  const dist = Math.abs(atk.pos - target.pos);
+  if (dist <= MELEE_RANGE) return 0;
+  const desiredDist = atk.isBackline ? Math.max(MELEE_RANGE + 4, atk.effRange * 0.88) : MELEE_RANGE;
+  if (dist <= desiredDist) return 0;
+  const speed = atk.isBackline ? atk.unit.speed : atk.unit.chargeSpeed;
+  return directionTo(atk, target) * Math.min(dist - MELEE_RANGE, speed * dt);
 }
 
 /**
@@ -532,171 +605,166 @@ export function simulateArmyBattle(
       return { dpsMult, rangedMult, meleeMult, penBonus, armBonus, rangedTakenMult };
     };
 
-    const stepSide = (attackers: SimFormation[], defenders: SimFormation[]) => {
-      const dmgQueue = new Map<SimFormation, number>();
-      const pendingDebuffs: Array<{ target: SimFormation; dpsMult: number; armShred: number; duration: number }> = [];
+    // Résolution simultanée : chaque phase est calculée pour les deux camps avant d'être appliquée,
+    // afin que le résultat ne dépende pas du camp (A ou B) attribué à chaque armée.
+    const orders = [
+      ...planOrders(aliveA, aliveB),
+      ...planOrders(aliveB, aliveA),
+    ];
 
-      for (const atk of attackers) {
-        const target = pickTarget(atk, defenders);
-        if (!target) continue;
+    // Phase 1 — Déplacements
+    for (const o of orders) o.move = computeAdvance(o.atk, o.target, dt);
+    for (const o of orders) {
+      o.atk.pos += o.move;
+      o.atk.moving = Math.abs(o.move) > 0.05;
+    }
 
-        const dist = Math.abs(atk.pos - target.pos);
-        const inMelee = dist <= MELEE_RANGE;
-        let moving = false;
+    // Phase 2 — Activation des capacités prêtes (conditions évaluées sur les positions d'après déplacement)
+    const orderByAtk = new Map(orders.map((o) => [o.atk, o]));
+    for (const o of orders) {
+      const { atk, target } = o;
+      const dist = Math.abs(atk.pos - target.pos);
+      for (let k = 0; k < atk.abilities.length; k++) {
+        if (atk.cdRem[k] > 0) continue;
+        const ab = atk.abilities[k];
+        const curDist = o.leap ? MELEE_RANGE : dist + o.kiteDist;
+        if (ab.healPct && atk.hp / atk.baseHp >= 0.65) continue;
+        if (ab.kiteBackDist && curDist >= 24) continue;
+        if (ab.leapToMelee && curDist <= MELEE_RANGE && !ab.burstDmg && !ab.meleeDpsMult) continue;
+        if (curDist > ab.range) continue;
 
-        if (!inMelee) {
-          const desiredDist = atk.isBackline ? Math.max(MELEE_RANGE + 4, atk.effRange * 0.88) : MELEE_RANGE;
-          if (dist > desiredDist) {
-            const speed = atk.isBackline ? atk.unit.speed : atk.unit.chargeSpeed;
-            const step = Math.min(dist - MELEE_RANGE, speed * dt);
-            const moveDir = target.pos >= atk.pos ? 1 : -1;
-            atk.pos += moveDir * step;
-            moving = step > 0.05;
-          }
+        atk.cdRem[k] = ab.cooldownSec;
+        if (ab.durationSec > 0) atk.activeRem[k] = ab.durationSec;
+        atk.abilityCasts += 1;
+
+        if (ab.healPct) o.heal += atk.baseHp * ab.healPct;
+        if (ab.leapToMelee && curDist > MELEE_RANGE) {
+          o.leap = true;
+          o.kiteDist = 0;
+        } else if (ab.kiteBackDist) {
+          o.kiteDist += ab.kiteBackDist;
         }
-
-        let newDist = Math.abs(atk.pos - target.pos);
-        const aliveModelsAtk = Math.max(1, Math.ceil((atk.hp / atk.baseHp) * atk.initModels));
-        const aliveModelsDef = Math.max(1, Math.ceil((target.hp / target.baseHp) * target.initModels));
-        const scale = atk.effModels > 1 ? (aliveModelsAtk / atk.initModels) * atk.count : atk.count;
-
-        // Activation des capacités prêtes sur ce slot
-        const castBursts: ActiveAbilitySpec[] = [];
-        for (let k = 0; k < atk.abilities.length; k++) {
-          if (atk.cdRem[k] > 0) continue;
-          const ab = atk.abilities[k];
-          if (ab.healPct && atk.hp / atk.baseHp >= 0.65) continue;
-          if (ab.kiteBackDist && newDist >= 24) continue;
-          if (ab.leapToMelee && newDist <= MELEE_RANGE && !ab.burstDmg && !ab.meleeDpsMult) continue;
-          if (newDist > ab.range) continue;
-
-          atk.cdRem[k] = ab.cooldownSec;
-          if (ab.durationSec > 0) atk.activeRem[k] = ab.durationSec;
-          atk.abilityCasts += 1;
-
-          if (ab.healPct) {
-            atk.hp = Math.min(atk.baseHp, atk.hp + atk.baseHp * ab.healPct);
-          }
-          if (ab.leapToMelee && newDist > MELEE_RANGE) {
-            const moveDir = target.pos >= atk.pos ? 1 : -1;
-            atk.pos = target.pos - moveDir * MELEE_RANGE;
-            newDist = MELEE_RANGE;
-          } else if (ab.kiteBackDist) {
-            const awayDir = target.pos >= atk.pos ? -1 : 1;
-            atk.pos += awayDir * ab.kiteBackDist;
-            newDist = Math.abs(atk.pos - target.pos);
-          }
-          if ((ab.enemyDpsMult || ab.armourShred) && ab.durationSec > 0) {
-            pendingDebuffs.push({
-              target,
-              dpsMult: ab.enemyDpsMult ?? 1,
-              armShred: ab.armourShred ?? 0,
-              duration: ab.durationSec,
-            });
-          }
-          if (ab.burstDmg) castBursts.push(ab);
-        }
-
-        const nowMelee = newDist <= MELEE_RANGE;
-        const effectiveCount = nowMelee ? Math.min(scale, MELEE_SATURATION_CAP) : scale;
-
-        // Explosion à usage unique pour Bomb Squig Horde
-        if (atk.unit.name.includes('Bomb Squig') && nowMelee) {
-          const burst = 1400 * atk.count;
-          dmgQueue.set(target, (dmgQueue.get(target) ?? 0) + burst);
-          atk.damageDealt += burst;
-          atk.hp = 0;
-          atk.eliminatedAt = t;
-          continue;
-        }
-
-        const atkBuffs = getActiveBuffs(atk, attackers);
-        const defBuffs = getActiveBuffs(target, defenders);
-        const defInCover = target.canCover && !nowMelee && target.isBackline;
-        const effTechAtk =
-          atkBuffs.penBonus > 0 || atkBuffs.armBonus > 0
-            ? {
-                ...atk.techMods,
-                penBonus: atk.techMods.penBonus + atkBuffs.penBonus,
-                armBonus: atk.techMods.armBonus + atkBuffs.armBonus,
-              }
-            : atk.techMods;
-        const effTechDef =
-          defBuffs.armBonus > 0
-            ? { ...target.techMods, armBonus: target.techMods.armBonus + defBuffs.armBonus }
-            : target.techMods;
-        const effShred = Math.max(atk.hasShred ? 1 : 0, target.debuffArmShred);
-
-        const dps = squadDpsVs(
-          atk.unit,
-          target.unit,
-          newDist,
-          moving,
-          nowMelee,
-          defInCover,
-          atk.wargearIdx,
-          target.wargearIdx,
-          aliveModelsDef,
-          effShred,
-          effTechAtk,
-          effTechDef
-        );
-        const atkMult =
-          atkBuffs.dpsMult *
-          (nowMelee ? atkBuffs.meleeMult : atkBuffs.rangedMult * defBuffs.rangedTakenMult) *
-          atk.debuffDpsMult;
-
-        let dmg = dps * effectiveCount * atkMult * dt;
-
-        for (const ab of castBursts) {
-          dmg +=
-            computeAbilityBurstDamage(
-              ab,
-              target.unit,
-              target.wargearIdx,
-              aliveModelsDef,
-              defInCover,
-              effShred,
-              atk.techMods,
-              target.techMods,
-              atkBuffs.penBonus,
-              defBuffs.armBonus,
-              defBuffs.rangedTakenMult
-            ) *
-            scale *
-            atk.debuffDpsMult;
-        }
-
-        if (dmg > 0) {
-          dmgQueue.set(target, (dmgQueue.get(target) ?? 0) + dmg);
-          atk.damageDealt += dmg;
-        }
+        if ((ab.enemyDpsMult || ab.armourShred) && ab.durationSec > 0) o.debuffs.push(ab);
+        if (ab.burstDmg) o.bursts.push(ab);
       }
+    }
+    for (const o of orders) {
+      const dir = directionTo(o.atk, o.target);
+      if (o.leap) {
+        // Deux formations qui bondissent l'une sur l'autre se rejoignent à mi-chemin
+        const foeOrder = orderByAtk.get(o.target);
+        const mutualLeap = foeOrder?.leap && foeOrder.target === o.atk;
+        const anchor = mutualLeap ? (o.atk.pos + o.target.pos) / 2 : o.target.pos;
+        o.nextPos = anchor - dir * (mutualLeap ? MELEE_RANGE / 2 : MELEE_RANGE);
+      } else {
+        o.nextPos = o.atk.pos - dir * o.kiteDist;
+      }
+    }
+    for (const o of orders) o.atk.pos = o.nextPos;
 
-      return { dmgQueue, pendingDebuffs };
+    // Phase 3 — Calcul des dégâts des deux camps sur le même état du champ de bataille
+    const dmgQueue = new Map<SimFormation, number>();
+    const exploded: SimFormation[] = [];
+    const queueDamage = (atk: SimFormation, target: SimFormation, dmg: number) => {
+      if (dmg <= 0) return;
+      dmgQueue.set(target, (dmgQueue.get(target) ?? 0) + dmg);
+      atk.damageDealt += dmg;
     };
 
-    const resA = stepSide(aliveA, aliveB);
-    const resB = stepSide(aliveB, aliveA);
+    for (const { atk, target, allies, foes, bursts } of orders) {
+      const dist = Math.abs(atk.pos - target.pos);
+      const nowMelee = dist <= MELEE_RANGE + 1e-9;
+      const aliveModelsAtk = Math.max(1, Math.ceil((atk.hp / atk.baseHp) * atk.initModels));
+      const aliveModelsDef = Math.max(1, Math.ceil((target.hp / target.baseHp) * target.initModels));
+      const scale = atk.effModels > 1 ? (aliveModelsAtk / atk.initModels) * atk.count : atk.count;
+      const effectiveCount = nowMelee ? Math.min(scale, MELEE_SATURATION_CAP) : scale;
 
-    for (const d of [...resA.pendingDebuffs, ...resB.pendingDebuffs]) {
-      d.target.debuffDpsMult = Math.min(d.target.debuffDpsMult, d.dpsMult);
-      d.target.debuffArmShred = Math.max(d.target.debuffArmShred, d.armShred);
-      d.target.debuffTimer = Math.max(d.target.debuffTimer, d.duration);
+      // Explosion à usage unique pour Bomb Squig Horde
+      if (atk.unit.name.includes('Bomb Squig') && nowMelee) {
+        queueDamage(atk, target, 1400 * atk.count);
+        exploded.push(atk);
+        continue;
+      }
+
+      const atkBuffs = getActiveBuffs(atk, allies);
+      const defBuffs = getActiveBuffs(target, foes);
+      // Le couvert demande de rester immobile, comme en duel (tireurs en retrait uniquement)
+      const defInCover = target.canCover && target.isBackline && !target.moving && !nowMelee;
+      const atkInCover = atk.canCover && atk.isBackline && !atk.moving && !nowMelee;
+      const effTechAtk =
+        atkBuffs.penBonus > 0 || atkBuffs.armBonus > 0
+          ? {
+              ...atk.techMods,
+              penBonus: atk.techMods.penBonus + atkBuffs.penBonus,
+              armBonus: atk.techMods.armBonus + atkBuffs.armBonus,
+            }
+          : atk.techMods;
+      const effTechDef =
+        defBuffs.armBonus > 0
+          ? { ...target.techMods, armBonus: target.techMods.armBonus + defBuffs.armBonus }
+          : target.techMods;
+      const effShred = Math.max(atk.hasShred ? 1 : 0, target.debuffArmShred);
+
+      const dps = squadDpsVs(
+        atk.unit,
+        target.unit,
+        nowMelee ? Math.min(dist, MELEE_RANGE) : dist,
+        atk.moving,
+        nowMelee,
+        defInCover,
+        atk.wargearIdx,
+        target.wargearIdx,
+        aliveModelsDef,
+        effShred,
+        effTechAtk,
+        effTechDef,
+        atkInCover
+      );
+      const atkMult =
+        atkBuffs.dpsMult *
+        (nowMelee ? atkBuffs.meleeMult : atkBuffs.rangedMult * defBuffs.rangedTakenMult) *
+        atk.debuffDpsMult;
+
+      let dmg = dps * effectiveCount * atkMult * dt;
+
+      for (const ab of bursts) {
+        dmg +=
+          computeAbilityBurstDamage(
+            ab,
+            target.unit,
+            target.wargearIdx,
+            aliveModelsDef,
+            defInCover,
+            effShred,
+            atk.techMods,
+            target.techMods,
+            atkBuffs.penBonus,
+            defBuffs.armBonus,
+            defBuffs.rangedTakenMult
+          ) *
+          scale *
+          atk.debuffDpsMult;
+      }
+
+      queueDamage(atk, target, dmg);
     }
 
-    for (const [target, dmg] of resA.dmgQueue) {
-      target.hp -= dmg;
-      if (target.hp <= 0 && target.eliminatedAt === null) {
-        target.hp = 0;
-        target.eliminatedAt = t;
+    // Phase 4 — Application simultanée : affaiblissements, dégâts, explosions puis soins des survivants
+    for (const o of orders) {
+      for (const ab of o.debuffs) {
+        o.target.debuffDpsMult = Math.min(o.target.debuffDpsMult, ab.enemyDpsMult ?? 1);
+        o.target.debuffArmShred = Math.max(o.target.debuffArmShred, ab.armourShred ?? 0);
+        o.target.debuffTimer = Math.max(o.target.debuffTimer, ab.durationSec);
       }
     }
-    for (const [target, dmg] of resB.dmgQueue) {
-      target.hp -= dmg;
-      if (target.hp <= 0 && target.eliminatedAt === null) {
-        target.hp = 0;
-        target.eliminatedAt = t;
+    for (const [target, dmg] of dmgQueue) target.hp -= dmg;
+    for (const f of exploded) f.hp = 0;
+    for (const o of orders) {
+      if (o.atk.hp <= 0) {
+        o.atk.hp = 0;
+        o.atk.eliminatedAt = t;
+      } else if (o.heal > 0) {
+        o.atk.hp = Math.min(o.atk.baseHp, o.atk.hp + o.heal);
       }
     }
 
@@ -722,6 +790,20 @@ export function simulateArmyBattle(
       if (f.regenHpSec > 0) {
         f.hp = Math.min(f.baseHp, f.hp + f.regenHpSec * f.count * dt);
       }
+
+      // Renforcement payant : au plus une figurine par escouade à chaque intervalle, plafonné sur la bataille
+      if (f.rfModelCost > 0 && f.reinforced < f.maxReinforced) {
+        const missing = f.initModels - Math.ceil((f.hp / f.baseHp) * f.initModels);
+        if (missing > 0) {
+          f.rfTimer += dt;
+          if (f.rfTimer >= f.unit.reinforceTime) {
+            f.rfTimer -= f.unit.reinforceTime;
+            const added = Math.min(f.count, missing, f.maxReinforced - f.reinforced);
+            f.hp = Math.min(f.baseHp, f.hp + f.hpPerModel * added);
+            f.reinforced += added;
+          }
+        }
+      }
     }
   }
 
@@ -739,7 +821,11 @@ export function simulateArmyBattle(
     eliminatedAt: f.eliminatedAt,
     veterancyLevel: f.veterancyLevel,
     appliedTechIds: f.techMods.appliedTechIds,
+    reinforcedModels: f.reinforced,
   });
+
+  const computeReinforceCost = (team: SimFormation[]) =>
+    Math.round(team.reduce((s, f) => s + f.reinforced * f.rfModelCost, 0));
 
   return {
     winner: margin > 0.01 ? 'A' : margin < -0.01 ? 'B' : 'draw',
@@ -749,6 +835,8 @@ export function simulateArmyBattle(
     initialCostB: Math.round(initialCostB),
     survivingCostA: Math.round(survivingCostA),
     survivingCostB: Math.round(survivingCostB),
+    reinforceCostA: computeReinforceCost(teamA),
+    reinforceCostB: computeReinforceCost(teamB),
     slotsA: teamA.map(toReport),
     slotsB: teamB.map(toReport),
     trace,

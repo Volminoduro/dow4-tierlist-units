@@ -27,9 +27,7 @@ même idée globale, adaptée au jeu.
 - Déploiement statique sur GitHub Pages via `.github/workflows/deploy.yml` (Source : **GitHub Actions**).
 
 ### Prochaines étapes
-- Explorer les équipements (`wargear`) par unité : distinguer upgrades simulables vs capacités/auras, ajouter l'évaluation des variantes dans la tier list et une option « meilleur équipement uniquement ».
-- Construire l'interface **Compositions d'armée / Combat d'armées** et l'apprentissage du pool Elo des factions (cadre budget ressources + cadre limite de population) au-dessus de `src/sim/armySim.ts`.
-- Affiner le simulateur DoW4 (renforcement en cours de combat, couvert, capacités actives, patchs d'équilibrage).
+- Affiner le simulateur DoW4 (couvert, capacités actives) et suivre les patchs d'équilibrage.
 
 ## Conventions (reprises de TWW3)
 - Interface, commentaires et messages de commit en **français**.
